@@ -11,6 +11,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest", "ruff"]
 monitor = ["psutil", "nvidia-ml-py"]
+experiments = ["lpips==0.1.4", "pytorch-fid==0.3.0", "mink", "quadprog"]
 
 [tool.setuptools.packages.find]
 include = ["egowhale*"]

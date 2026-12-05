@@ -21,15 +21,17 @@ def episode_capacity(robot, batch_size, options=None):
 class EpisodeStream:
     """Bounded slots keyed by caller tokens. Knows neither Ray nor paths nor writers."""
 
-    def __init__(self, robot, batch_size, backend=None):
+    def __init__(self, robot, batch_size, backend=None, *, options=None):
         if isinstance(robot, str):
             robot = load_robot(robot)
         if backend is None:
             from egowhale.action.keyframe_ik import KeyframeBackend, SearchOptions
 
-            options = SearchOptions()
+            options = options if options is not None else SearchOptions()
             self.capacity = episode_capacity(robot, batch_size, options)
             backend = KeyframeBackend(robot, self.capacity, options)
+        elif options is not None:
+            self.capacity = episode_capacity(robot, batch_size, options)
         else:
             # Injected backends keep their own grid and budget (e.g. recovery tools).
             cost = sum(len(core._offset_grid(g.bounds)) for g in robot.groups)

@@ -122,11 +122,14 @@ def preflight(cfg: dict, pools: dict[str, int], share: dict[str, float], height:
     need = round(sum(pools[name] * share.get(name, 1.0) for name in GPU_POOLS))
     if need > have:
         raise ConfigError(f"GPU pools ask for {need} devices, cluster has {have}")
-    # GPU actors need one free CPU while they are being created.
-    want = sum(pools[name] * count for name, count in cfg["io"]["cpus"].items()) + 1
+    # GPU actors reserve one CPU each with the current Ray actor options.
+    # Counting only the CPU pools can leave late-created Action actors pending forever.
+    want = sum(pools[name] * count for name, count in cfg["io"]["cpus"].items()) + sum(
+        pools[name] for name in GPU_POOLS
+    )
     have = int(ray.cluster_resources().get("CPU", 0))
     if want > have:
-        raise ConfigError(f"CPU pools ask for {want} CPUs, Ray sees {have}. Give the job more CPUs.")
+        raise ConfigError(f"Actor pools ask for {want} CPUs, Ray sees {have}. Give the job more CPUs.")
     reserve = cfg["memory"]["reserve_gb"]
     worst = sum(gb for _name, gb in plan_memory(cfg, pools, height, width))
     if worst > total_gb() - reserve:

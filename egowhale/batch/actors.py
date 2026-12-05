@@ -117,17 +117,25 @@ class ActionActor(_Gpu):
                 data = [payload[i]["data"] for i in good]
                 if stage == "base_ik":
                     raise ValueError("streaming Base_IK must use advance_ik")
-                outputs = [self.steps[stage].compute(item) for item in data]
-                seconds = (time.perf_counter() - started) / len(good)
-                for i, out in zip(good, outputs, strict=True):
-                    packed = {"stage": stage, "dst": payload[i]["dst"], "out": out}
-                    rows[i] = {"ok": True, "seconds": seconds, "save_ref": ray.put(packed)}
+                for i, item in zip(good, data, strict=True):
+                    item_started = time.perf_counter()
+                    try:
+                        out = self.steps[stage].compute(item)
+                        seconds = time.perf_counter() - item_started
+                        packed = {"stage": stage, "dst": payload[i]["dst"], "out": out}
+                        rows[i] = {"ok": True, "seconds": seconds, "save_ref": ray.put(packed)}
+                    except Exception as exc:
+                        # A bad episode must not invalidate its co-dispatched peers.
+                        rows[i]["error"] = short_error(exc)
         except Exception as exc:
             for i in good:
                 rows[i] = {"ok": False, "error": short_error(exc), "seconds": 0., "save_ref": None}
         finally:
-            gc.collect()
-            torch.cuda.empty_cache()
+            # Retarget creates ordinary tensors, not cyclic cuRobo solvers.
+            # Keep the allocator warm between short episodes and IK quanta.
+            if stage != "retarget":
+                gc.collect()
+                torch.cuda.empty_cache()
         return rows
 
     def compute(self, stage, dst, data):
@@ -273,7 +281,8 @@ def make_actors(pools: dict[str, int], share: dict[str, float], cpus: dict[str, 
     # Among fractional pools, a ridden node goes first so each of its actors takes a card of its own.
     make([name for name in POOLS if name not in share])
     ray.get([actor.ready.remote() for name in ("inpaint", "depth") if name not in share for _label, actor in made.get(name, [])])
-    for name in share:
+    # Fill the ridden cards with Action before Segment can consume their free fractions.
+    for name in sorted(share, key=lambda name: name == "segment"):
         make([name])
         ray.get([actor.ready.remote() for _label, actor in made[name]])
     return {name: made[name] for name in POOLS}

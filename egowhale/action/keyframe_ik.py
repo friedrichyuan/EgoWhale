@@ -13,7 +13,7 @@ class SearchOptions:
     nx: int = 5
     ny: int = 3
     nz: int = 3
-    top: int = 5
+    top: int = 3
     keys: int = 20
     search_steps: int = 12
     track_steps: int = 8
@@ -109,9 +109,9 @@ def _candidates(state, group, side_sign, is_shared, options, box=None):
             return _gpu([(lo + hi) / 2])
         return torch.linspace(lo, hi, count, device=p.device)
 
-    x = offsets(*((-.35, .35) if is_shared else (.32, .82)), options.nx)
-    y = offsets(.1, .60, options.ny) + swap * -.15
-    z = offsets(-.35, .15, options.nz) + swap * .45
+    x = offsets(*((-.35, .35) if is_shared else (.30, 1.20)), options.nx)
+    y = offsets(-.1, .90, options.ny) + swap * -.15
+    z = offsets(-.40, .40, options.nz) + swap * .45
     offset = torch.cartesian_prod(x, y, z)
     offset[:, 0] *= sign
     offset *= group.reach
@@ -341,8 +341,8 @@ class KeyframeBackend:
         valid &= p.isfinite().all(-1) & r.isfinite().all((-2, -1))
         p = torch.where(valid[..., None], p, 0)
         r = torch.where(valid[..., None, None], r, torch.eye(3, device=p.device))
-        score = (p * r[..., :, 0]).sum(-1)
-        swap = ((score < 0) & valid).sum() > .8 * valid.sum()
+        # Keep anatomical left/right independent of wrist orientation.
+        swap = torch.zeros((), dtype=torch.bool, device=p.device)
         frustum = None
         if self.boxes and data.get("camera_size") is not None and data.get("intrinsic") is not None:
             h, w = data["camera_size"]
@@ -421,8 +421,23 @@ class KeyframeBackend:
         candidates = {(s, g): _candidates(state, group, -1. if group.sides == (0,) else 1., shared, self.options, self.boxes.get(group.name))
                       for s, state in enumerate(states) for g, group in enumerate(groups)}
         solo = self._search(states, {key: value[:2] for key, value in candidates.items()})
-        top = {key: (solo[key][0] + .05 * solo[key][1] + bias).topk(self.options.top, largest=False).indices
-               for key, (_, _, bias) in candidates.items()}
+        top = {}
+        for key, (rotation, translation, bias) in candidates.items():
+            score = solo[key][0] + .05 * solo[key][1] + bias
+            # Keep distinct base poses instead of spending top-k on adjacent bins.
+            # Like the reference's diverse_topk, this is selection only, not IK.
+            ranked = score.argsort()
+            selected = []
+            for _ in range(self.options.top):
+                index = ranked[0]
+                selected.append(index)
+                distance = (translation-translation[index]).norm(dim=-1)
+                cosine = ((rotation*rotation[index]).sum((-2,-1))-1)/2
+                angle = cosine.clamp(-1,1).acos()
+                close = (distance < .10*self.robot.groups[key[1]].reach) & (angle < .25)
+                score = score.masked_fill(close, torch.inf)
+                ranked = score.argsort()
+            top[key] = torch.stack(selected)
         combinations = list(product(range(self.options.top), repeat=len(groups))) if len(groups) > 1 else None
         pair_scores, pair_ok, has_pair, placement = {}, {}, {}, {}
         if combinations is not None:

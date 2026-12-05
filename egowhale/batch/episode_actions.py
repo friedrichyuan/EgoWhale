@@ -11,6 +11,9 @@ def choose(active, capacity, refill=False):
     for job in active:
         for stage, _ in job.ready():
             if POOL[stage] == "action" and stage != "base_ik":
+                if stage == "retarget":
+                    # Amortize reader/actor RPCs without waiting for new arrivals.
+                    return stage, [j for j in active if (stage, None) in j.ready()][:min(capacity, 8)]
                 return stage, [job]
     producers = any(not j.failed and ("retarget", None) not in j.done for j in active)
     if ready and not producers:

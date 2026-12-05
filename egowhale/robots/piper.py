@@ -18,8 +18,6 @@ from egowhale.paths import ASSETS
 from .base import Robot, SolveGroup
 
 SOURCE = ASSETS / "robots/piper/mjcf/piper.xml"
-# Centers of the distal inner finger pads in the downloaded model's body frames.
-PADS = (("link7", (0., -.045, 0.)), ("link8", (0., .045, 0.)))
 BOUNDS = np.array([.30, .30, .20, np.deg2rad(35.)])
 
 
@@ -38,22 +36,18 @@ class PiperRobot(Robot):
 
     @cached_property
     def tcp_transform(self):
+        """Match Ego2Robot attachment_site position and hand-to-tool axis mapping.
+
+        Reference target axes are X=approach,Y=palm normal,Z=grasp.
+        Its attachment target is [-Y,-Z,X]; represent that mapping in
+        this adapter's TCP so the solver still consumes the unchanged hand target.
+        """
         model = self.source_model
-        data = mujoco.MjData(model)
-        data.qpos[model.joint("joint7").qposadr[0]] = .02
-        data.qpos[model.joint("joint8").qposadr[0]] = -.02
-        mujoco.mj_forward(model, data)
-        tip = model.body("link6").id
-        rotation = data.xmat[tip].reshape(3, 3)
-        pads = [data.xpos[model.body(name).id] + data.xmat[model.body(name).id].reshape(3, 3) @ point for name, point in PADS]
-        center = rotation.T @ ((pads[0] + pads[1]) * .5 - data.xpos[tip])
-        grasp = rotation.T @ (pads[0] - pads[1])
-        grasp /= np.linalg.norm(grasp)
-        approach = np.array([0., 0., 1.])
-        approach -= grasp * (approach @ grasp)
-        approach /= np.linalg.norm(approach)
-        normal = np.cross(grasp, approach)
-        return center, np.column_stack((approach, normal, grasp))
+        # The source asset omits the site; the reference places it on link6.
+        center = np.array([0., 0., .13503])
+        site_rotation = Rotation.from_quat([0., 0., 1., 0.]).as_matrix()  # XML wxyz=(0,0,0,1)
+        hand_to_attachment = np.array([[0., 0., 1.], [-1., 0., 0.], [0., -1., 0.]])
+        return center, site_rotation @ hand_to_attachment.T
 
     def scene_spec(self):
         tree = ET.parse(SOURCE).getroot()
@@ -108,6 +102,29 @@ class PiperRobot(Robot):
         return ET.tostring(root, encoding="utf-8")
 
     @cached_property
+    def measured_reach(self):
+        """Deterministic asset calibration, including the authored TCP offset.
+
+        An empirical search scale, not a proof that every point inside is reachable.
+        Keep the local RNG independent of experiment/solver seeds.
+        """
+        model = self.source_model
+        import mujoco
+        data = mujoco.MjData(model)
+        center, _ = self.tcp_transform
+        columns = [model.joint(f"joint{i}").qposadr[0] for i in range(1,7)]
+        limits = np.array([model.joint(f"joint{i}").range for i in range(1,7)])
+        rng = np.random.default_rng(20261128)
+        maximum = 0.
+        root, tip = model.body('base_link').id, model.body('link6').id
+        for q in rng.uniform(limits[:,0], limits[:,1], size=(5000,6)):
+            data.qpos[columns] = q
+            mujoco.mj_forward(model, data)
+            tcp = data.xpos[tip] + data.xmat[tip].reshape(3,3) @ center
+            maximum = max(maximum, float(np.linalg.norm(tcp-data.xpos[root])))
+        return float(np.ceil(maximum*100)/100)
+
+    @cached_property
     def groups(self):
         result = []
         self._urdf_files = []
@@ -130,7 +147,7 @@ class PiperRobot(Robot):
                            "max_acceleration": 15., "max_jerk": 500.}}}}
             # AgileX standard PiPer published J1–J6 max angular speed.
             speed = np.deg2rad([180., 195., 180., 225., 225., 225.])
-            result.append(SolveGroup(side, (side_index,), joints, tools, config, lower, upper, home, .626,
+            result.append(SolveGroup(side, (side_index,), joints, tools, config, lower, upper, home, self.measured_reach,
                                      BOUNDS.copy(), batch_key="piper", rated_velocity=speed))
         return tuple(result)
 

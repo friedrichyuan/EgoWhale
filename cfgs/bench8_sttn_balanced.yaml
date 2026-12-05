@@ -1,28 +1,35 @@
-# Candidate 8-GPU layout for STTN. Validate peak per-process VRAM and throughput on a free host before a full run.
-# 2 segment cards x 3 actors, 2 STTN cards with one cuRobo actor each, 4 depth cards, 8 EGL render actors.
 robot: piper
 name: bench8_sttn_balanced
-episodes: datasets/egodex/test_fixed.txt
+episodes: /export/pgs/heqijun/code/egowhale/datasets/fixed_frames/vitra_500_48f/episodes.txt
+limit: 500
 out: outputs
 order: list
-seed: 20261109
-piece_frames: 600
+seed: 36
+piece_frames: 48  # Maximum frames per piece; match the prepared clip length.
 approach: false
 
 nodes:
-  segment: {cards: 2, actors_per_card: 2}
+  segment: {cards: 2, actors_per_card: 3}
   inpaint: {cards: 2, model: sttn}
-  depth: {cards: 4, window: 1, frames_per_forward: 96}
-  action: {ride: inpaint, actors_per_card: 1, gpu_share: 0.1, ik_method: base_ik_seq, batch_size: 8640}
-  render: {actors: 4}
-  cpu: {actors: 4}
+  depth: {cards: 4, window: 1, frames_per_forward: 144}
+  action:
+    ride: inpaint
+    actors_per_card: 2
+    gpu_share: 0.1  # Ray GPU share per Action actor, not a VRAM limit.
+    ik_method: base_ik_seq
+    # 8640 = 32 * 135 * 2, meaning base search has 135 candidates and 2 bases are searched.
+    # 8640 = 32 live episodes per actor (parallel process).
+    batch_size: 8640
+  render: {actors: 8}
+  cpu: {actors: 8}
 
 io:
-  readers_per_lane: 2
-  queue_per_lane: 4
-  queue_frames: 1200
+  readers_per_lane: 3  # CPU readers per visual actor; 12 lanes x 3 readers = 36 readers here.
+  queue_per_lane: 8  # Per-actor input batch limit: reading + ready + dispatched.
+  queue_frames: 1200  # Host-buffer frame limit per actor; does not preload GPU VRAM.
+  write_slots_per_lane: 4  # Per-actor dispatched + pending-write batch limit; 0 means unbounded.
 
 memory:
-  inflight: 64
-  reserve_gb: 64
-  object_store_gb: 120
+  inflight: 192  # Maximum active episodes; keep headroom above the 128 combined IK slots.
+  reserve_gb: 64  # Pause new visual reads below this much available host RAM (GiB).
+  object_store_gb: 120  # Ray shared-memory budget in host RAM (GiB), not GPU memory.

@@ -175,12 +175,6 @@ class _Runner(_Cpu):
 class CpuActor(_Runner):
     stages = ("composite", "curate")
 
-    def __init__(self, robot="arx"):
-        # Batch runs do not call the VLM.
-        os.environ.pop("EGOWHALE_VLM_API_KEY", None)
-        super().__init__(robot)
-
-
 class RenderActor(_Runner):
     stages = ("render",)
 

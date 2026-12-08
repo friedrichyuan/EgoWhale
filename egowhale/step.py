@@ -50,6 +50,10 @@ class Step:
     def validate_outputs(self, src: Path, dst: Path) -> None:
         """Validate resumable outputs before skipping; stages may reject stale files."""
 
+    def reusable(self, src: Path, dst: Path) -> bool:
+        """Whether existing outputs can be skipped with this stage's current options."""
+        return True
+
     def load(self) -> None:
         """Acquire weights. A no-op when they are held, or when the stage has none."""
 
@@ -86,7 +90,7 @@ def run(src: Path | str, dst: Path | str, steps: tuple[type[Step] | Step, ...]) 
     for given in steps:
         step = given if isinstance(given, Step) else given()
         step.validate_outputs(src, dst)
-        if not missing(dst, step.makes):
+        if not missing(dst, step.makes) and step.reusable(src, dst):
             print(f"skip {step.name}")
             continue
         absent = missing(dst, step.needs)
@@ -110,7 +114,7 @@ def execute(step: Step, src: Path | str, dst: Path | str, index: int | None = No
     where = dst if index is None else piece_dir(dst, index, len(pieces(dst)))
     step.validate_outputs(src, dst)
     outputs = [where / name for name in step.makes]
-    if all(path.is_file() for path in outputs):
+    if all(path.is_file() for path in outputs) and step.reusable(src, dst):
         return Result(False)
     absent = missing(dst, step.needs)
     if absent:

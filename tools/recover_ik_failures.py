@@ -14,7 +14,7 @@ def recover_shard(device, run, prepared, output, cfg, rows):
     os.environ["CUDA_VISIBLE_DEVICES"] = device
     os.environ["MUJOCO_GL"] = os.environ["PYOPENGL_PLATFORM"] = "egl"
     os.environ["MUJOCO_EGL_DEVICE_ID"] = device
-    os.environ.pop("EGOWHALE_VLM_API_KEY", None)
+    os.environ.pop("EGOWHALE_VLM_BASE_URL", None)
     egl_vendor = run / "egl_nvidia.json"
     if egl_vendor.is_file():
         os.environ["__EGL_VENDOR_LIBRARY_FILENAMES"] = str(egl_vendor)
@@ -93,7 +93,8 @@ def recover_shard(device, run, prepared, output, cfg, rows):
                 if (not cfg["approach"] and frames != source_frames) or not np.isclose(fps, source_fps):
                     raise ValueError(f"unexpected composite format: {frames} frames, {fps} FPS")
                 result.update(ok=True, frames=frames, fps=fps, curate_keep=quality["keep"],
-                              invalid_ratio=quality["invalid_ratio"], mean_ik_error_m=quality["mean_ik_error_m"])
+                              curate_status=quality["status"], invalid_ratio=quality.get("invalid_ratio"),
+                              mean_tracking_error_m=quality.get("mean_tracking_error_m"))
             except Exception as exc:
                 result.update(ok=False, error=f"{type(exc).__name__}: {exc}")
             (dst / "recovery.json").write_text(json.dumps(result, indent=2) + "\n")

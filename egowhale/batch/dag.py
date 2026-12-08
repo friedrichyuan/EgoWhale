@@ -60,7 +60,8 @@ GPU_POOLS = ("segment", "inpaint", "depth", "action")
 class Job:
     """One episode. Work is tracked as units: (stage, piece index) for per-piece stages, (stage, None) otherwise."""
 
-    def __init__(self, src: Path, dst: Path, limit: int, spans: list[tuple[int, int]] | None = None, approach: bool = True):
+    def __init__(self, src: Path, dst: Path, limit: int, spans: list[tuple[int, int]] | None = None, approach: bool = True, robot: str = "arx"):
+        self.robot = "piper" if robot == "dual_piper" else robot
         self.approach = approach
         self.src = src
         self.dst = dst
@@ -115,6 +116,8 @@ class Job:
 
 def unit_done(job: Job, unit) -> bool:
     stage, index = unit
+    if stage == "curate":
+        return Curate.report_current(job.src, job.dst, job.robot)
     return all((job.where(index) / name).is_file() for name in STEPS[stage].makes)
 
 

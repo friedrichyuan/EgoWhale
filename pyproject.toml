@@ -12,6 +12,7 @@ dependencies = [
 dev = ["pytest", "ruff"]
 monitor = ["psutil", "nvidia-ml-py"]
 experiments = ["lpips==0.1.4", "pytorch-fid==0.3.0", "mink", "quadprog"]
+piper-qc = ["mink", "loop-rate-limiters", "natsort", "mediapy"]
 
 [tool.setuptools.packages.find]
 include = ["egowhale*"]
@@ -35,5 +36,6 @@ known-first-party = ["egowhale"]
 "tools/*.py" = ["E402"]
 
 [tool.setuptools.package-data]
+"egowhale.quality" = ["piper_limits.json"]
 "egowhale.wilor" = ["cfgs/*.yaml", "scripts/*.sh"]
 "egowhale.wilor.ego2robot_sync" = ["configs/*.yaml", "scripts/*.py"]

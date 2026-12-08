@@ -5,40 +5,35 @@ from __future__ import annotations
 import numpy as np
 
 from egowhale.quality import actions, checks, vlm
+from egowhale.quality.curate import PROTOCOL, Curate
 
 
-def test_erode_drops_short_runs_between_failures_only():
-    fps = 30.0
-    short = int(checks.MIN_RUN_SECONDS * fps) - 1
-    valid = np.array([True] * 3 + [False] + [True] * short + [False] + [True] * 20)
-    out = checks.erode(valid, fps)
-    assert out[:3].all(), "a short run at the start is not sandwiched"
-    assert not out[4 : 4 + short].any()
+def test_stabilization_removes_short_runs_next_to_invalid_frames():
+    valid = np.array([True] * 3 + [False] + [True] * 8 + [False] + [True] * 20)
+    out = checks.stable_runs(valid, fps=30)
+    assert not out[:13].any()
     assert out[-20:].all()
+    assert checks.stable_runs(np.ones(3, dtype=bool), fps=30).all()
 
 
-def test_trajectory_shapes_and_rotation_deltas():
+def test_l2_flags_only_at_the_end_of_valid_windows():
     frames = 6
     position = np.zeros((frames, 2, 3))
-    position[:, 0, 0] = np.arange(frames) * 0.01
-    rotation = np.repeat(np.eye(3)[None, None], frames, axis=0).repeat(2, axis=1)
+    position[2:, 0, 0] = 10
+    rotation = np.broadcast_to(np.eye(3), (frames, 2, 3, 3))
+    camera = np.broadcast_to(np.eye(3), (frames, 3, 3))
     width = np.full((frames, 2), 0.05)
-    state, action = actions.trajectory(position, rotation, width)
-    assert state.shape == (frames, 8) and action.shape == (frames - 1, 14)
-    np.testing.assert_allclose(action[:, 0], 0.01)
-    np.testing.assert_allclose(action[:, 6:12], 0.0, atol=1e-12)
+    valid = np.ones(frames, dtype=bool)
+    flags = actions.motion_flags(position, rotation, width, camera, valid, 18)
+    np.testing.assert_array_equal(np.flatnonzero(flags["action_0"]), [2])
+    valid[1] = False
+    flags = actions.motion_flags(position, rotation, width, camera, valid, 18)
+    assert not flags["action_0"].any()
 
 
-def test_outliers_and_sudden_flag_a_single_jump():
-    rng = np.random.default_rng(0)
-    series = np.cumsum(rng.normal(0, 0.001, size=(200, 3)), axis=0)
-    series[120:] += 0.5
-    valid = np.ones(len(series), dtype=bool)
-    flagged = actions.sudden(series, valid)
-    assert flagged[120] and flagged.sum() <= 6
-    action = np.diff(series, axis=0)
-    out = actions.outliers(action, valid)
-    assert out[120] and out.sum() <= 3
+def test_episode_fails_at_exactly_sixty_percent_invalid():
+    assert not actions.episode_pass(np.array([True, True, False, False, False]))
+    assert actions.episode_pass(np.array([True, True, True, False, False]))
 
 
 def test_verdict_reads_json_inside_text_and_tolerates_garbage():
@@ -48,6 +43,42 @@ def test_verdict_reads_json_inside_text_and_tolerates_garbage():
     assert vlm._verdict("{not: json}")["status"] == "error"
 
 
-def test_audit_without_a_key_is_skipped(monkeypatch, tmp_path):
-    monkeypatch.delenv("EGOWHALE_VLM_API_KEY", raising=False)
-    assert vlm.audit(tmp_path / "none.mp4", 0, 10, 30.0, "task")["status"] == "skipped"
+def test_audit_without_an_endpoint_is_skipped(monkeypatch, tmp_path):
+    monkeypatch.delenv("EGOWHALE_VLM_BASE_URL", raising=False)
+    assert vlm.audit_video(tmp_path / "none.mp4", "task")["status"] == "skipped"
+
+
+def test_source_instruction_uses_dataset_policy():
+    attrs = {"task": "fold or unfold", "llm_type": "reversible", "llm_description": "fold",
+             "llm_description2": "unfold", "which_llm_description": 2}
+    assert vlm.source_instruction(attrs, "egodex") == "unfold"
+    assert vlm.source_instruction(attrs, "taco") == "fold or unfold"
+    assert vlm.source_instruction(attrs, "vitra") == "fold or unfold"
+    del attrs["which_llm_description"]
+    assert vlm.source_instruction(attrs, "egodex") is None
+
+
+def test_report_reuse_tracks_l3_mode_and_retries_errors(monkeypatch, tmp_path):
+    import json
+
+    from egowhale.paths import QUALITY
+
+    monkeypatch.setattr("egowhale.quality.curate.input_signature", lambda *_: [])
+    report_path = tmp_path / QUALITY
+    report_path.parent.mkdir()
+    report = {"protocol": PROTOCOL, "robot": "piper", "inputs": [], "status": "measured",
+              "description": "fold", "keep": True}
+    report_path.write_text(json.dumps(report))
+    monkeypatch.delenv("EGOWHALE_VLM_BASE_URL", raising=False)
+    assert not Curate.report_current(tmp_path, tmp_path, "piper")
+    report.update(l3_requested=False, vlm={"status": "skipped"})
+    report_path.write_text(json.dumps(report))
+    assert Curate.report_current(tmp_path, tmp_path, "piper")
+    monkeypatch.setenv("EGOWHALE_VLM_BASE_URL", "http://127.0.0.1:8046/v1")
+    assert not Curate.report_current(tmp_path, tmp_path, "piper")
+    report.update(l3_requested=True, vlm={"status": "error"})
+    report_path.write_text(json.dumps(report))
+    assert not Curate.report_current(tmp_path, tmp_path, "piper")
+    report.update(vlm={"status": "ok"})
+    report_path.write_text(json.dumps(report))
+    assert Curate.report_current(tmp_path, tmp_path, "piper")

@@ -55,7 +55,7 @@ The final video is saved to `outputs/demo/visual/composite.mp4`, with the qualit
 >
 > - **ARX ACone** is the default robot. With the corresponding assets installed, select `--robot piper`, `--robot franka`, or `--robot ur5e`.
 > - **STTN** is the default inpainter. Select ProPainter with `--inpaint-model propainter` for a single episode or `nodes.inpaint.model: propainter` in the Ray YAML.
-> - **VLM auditing** is optional for single-episode runs. Set `EGOWHALE_VLM_API_KEY` to let Curate audit eligible episodes with Qwen. Ray batches skip this audit.
+> - **Quality curation** uses the calibrated dual-Piper protocol. See [Quality curation](docs/quality.md) for setup and report fields.
 
 ## Run One Stage
 

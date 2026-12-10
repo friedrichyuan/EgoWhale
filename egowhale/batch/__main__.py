@@ -33,7 +33,8 @@ def main() -> None:
         import yaml
 
         (out / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True))
-        jobs = [Job(src, out / src.parent.name / src.stem, cfg["piece_frames"], approach=cfg["approach"]) for src in sources]
+        jobs = [Job(src, out / src.parent.name / src.stem, cfg["piece_frames"], approach=cfg["approach"],
+                    robot=cfg["robot"]) for src in sources]
         pools, share = pools_from(cfg)
         serve(jobs, cfg, pools, share)
     except ConfigError as exc:

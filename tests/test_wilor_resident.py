@@ -1,5 +1,4 @@
 """Exercise the persistent worker protocol and crash isolation without GPU models."""
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -9,10 +8,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('resident_batch', ROOT / 'tools/batch_wilor_ego2robot.py')
-batch = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(batch)
+from egowhale.wilor.pipeline import batch_wilor_ego2robot as batch
 
 
 class ResidentClientTests(unittest.TestCase):

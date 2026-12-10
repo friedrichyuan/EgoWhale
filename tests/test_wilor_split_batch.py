@@ -1,7 +1,6 @@
 """Exercise split queues, GPU roles, failure isolation, and accounting."""
 import contextlib
 import csv
-import importlib.util
 import io
 import json
 from pathlib import Path
@@ -10,11 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'tools'))
-spec = importlib.util.spec_from_file_location('split_batch', ROOT / 'tools/split_wilor_batch.py')
-split = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(split)
+from egowhale.wilor.pipeline import split_wilor_batch as split
 
 
 class FakeResident:

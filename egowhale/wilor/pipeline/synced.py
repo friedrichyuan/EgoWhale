@@ -10,12 +10,12 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from egowhale.wilor.retarget_export import RETARGET_HDF5, export_retarget
+from egowhale.wilor.pipeline.retarget_export import RETARGET_HDF5, export_retarget
 
-SYNC_ROOT = Path(__file__).resolve().parent / 'ego2robot_sync'
-CONFIG = Path(__file__).resolve().parent / 'cfgs/wilor.yaml'
-RUNNER = SYNC_ROOT / 'scripts/run_hand_experiment.py'
-DEFAULT_PYTHON = Path(__file__).resolve().parents[3] / '.conda-egohand/bin/python'
+PIPELINE_ROOT = Path(__file__).resolve().parent
+CONFIG = PIPELINE_ROOT.parent / 'cfgs/wilor.yaml'
+RUNNER = PIPELINE_ROOT / 'scripts/run_hand_experiment.py'
+DEFAULT_PYTHON = PIPELINE_ROOT.parents[3] / '.conda-egohand/bin/python'
 
 
 def identity(path):
@@ -39,7 +39,7 @@ def signature(src, config, calibration, camera_mode, confidence, intrinsics_json
         files.append(identity(calibration))
     if intrinsics_json:
         files.append(identity(intrinsics_json))
-    thirdparty = Path(os.environ.get('EGOWHALE_WILOR_THIRDPARTY', SYNC_ROOT.parents[2] / 'thirdparty')).resolve()
+    thirdparty = Path(os.environ.get('EGOWHALE_WILOR_THIRDPARTY', PIPELINE_ROOT.parents[2] / 'thirdparty')).resolve()
     model_files = ('AnyHand/pretrained_models/anyhand_wilor.ckpt', 'AnyHand/pretrained_models/model_config_wilor.yaml',
                    'AnyHand/pretrained_models/detector.pt', 'AnyHand/mano_data/MANO_RIGHT.pkl',
                    'da3/weights/DA3-GIANT/config.json', 'da3/weights/DA3-GIANT/model.safetensors',
@@ -48,9 +48,8 @@ def signature(src, config, calibration, camera_mode, confidence, intrinsics_json
                    'Dyn-HaMR/_DATA/hmp_model/results/model/nemf.pth')
     model_ids = {name: identity(thirdparty / name) if (thirdparty / name).is_file() else None for name in model_files}
     code_hash = hashlib.sha256()
-    root = SYNC_ROOT.parent
-    code_paths = [*SYNC_ROOT.rglob('*.py'), *SYNC_ROOT.rglob('*.yaml'),
-                  root / 'parallel_stages.py', root / 'pipeline/hmp.py', root / 'synced.py']
+    root = PIPELINE_ROOT.parent
+    code_paths = [*PIPELINE_ROOT.rglob('*.py'), *PIPELINE_ROOT.rglob('*.yaml')]
     for p in sorted(code_paths):
         code_hash.update(str(p.relative_to(root)).encode())
         code_hash.update(p.read_bytes())
@@ -116,11 +115,11 @@ def run(src, dst, config, python, camera_mode, calibration, confidence, intrinsi
     cmd = [str(python), '-u', str(RUNNER), '--video', str(src), '--output', str(work),
            '--config', str(config), '--path', 'b', '--camera-source', 'da3', '--video-only']
     env = os.environ.copy()
-    thirdparty = Path(env.get('EGOWHALE_WILOR_THIRDPARTY', SYNC_ROOT.parents[2] / 'thirdparty')).resolve()
-    paths = (SYNC_ROOT, thirdparty / 'da3/src', thirdparty / 'sam3', thirdparty / 'human_body_prior/src')
+    thirdparty = Path(env.get('EGOWHALE_WILOR_THIRDPARTY', PIPELINE_ROOT.parents[2] / 'thirdparty')).resolve()
+    paths = (PIPELINE_ROOT, thirdparty / 'da3/src', thirdparty / 'sam3', thirdparty / 'human_body_prior/src')
     env['PYTHONPATH'] = os.pathsep.join([*(str(path) for path in paths), env.get('PYTHONPATH', '')])
     if runner is None:
-        subprocess.run(cmd, env=env, cwd=SYNC_ROOT, check=True)
+        subprocess.run(cmd, env=env, cwd=PIPELINE_ROOT, check=True)
     else:
         runner(cmd[3:])
     publish(video, dst, work, run_signature, camera_mode, calibration, confidence, intrinsics_json,

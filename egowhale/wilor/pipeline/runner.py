@@ -1,22 +1,18 @@
-"""WiLoR-owned optional stages; no dependency on the global batch DAG."""
+"""Validate predictions saved by the retired standalone WiLoR pipeline."""
 from __future__ import annotations
 
 import hashlib
-import json
-import subprocess
-import sys
 from copy import deepcopy
 from functools import lru_cache
 from pathlib import Path
 
-import numpy as np
 import yaml
 
 from egowhale.media import video_path
-from egowhale.paths import GRIPPER, HANDS_WILOR, HANDS_WILOR_META, ROOT
-from egowhale.wilor.step import WorkerClient, file_identity
+from egowhale.paths import HANDS_WILOR, ROOT
+from egowhale.wilor.step import file_identity
 
-from .contracts import Artifact, canonical, derive, read_artifact, write_artifact
+from .contracts import read_artifact
 
 BASE = ROOT / 'thirdparty'
 DEFAULTS = {
@@ -114,70 +110,6 @@ def content_identity(path: str | Path) -> dict:
     return {**identity, 'sha256': _hash_file(identity['path'], identity['size'], identity['mtime_ns'])}
 
 
-def implementation_identity(name: str) -> dict:
-    files = {
-        'camera': ['camera.py', 'workers/da3.py'], 'candidates': ['../worker.py'],
-        'raw': ['../worker.py'], 'masks': ['masks.py', 'workers/sam3.py'],
-        'filtered': ['masks.py', 'tracking.py', '../worker.py'],
-        'refined': ['refine.py', 'hmp.py', 'workers/dynhamr.py', 'tracking.py'],
-        'final': ['gaps.py', '../worker.py', 'tracking.py'],
-    }[name] + ['contracts.py', 'runner.py', '../step.py', '../compat.py', 'author.py']
-    return {file: content_identity(Path(__file__).parent / file)['sha256'] for file in files}
-
-
-def model_identity(section: str, options: dict) -> dict:
-    if section == 'author':
-        from .author import REPO, REVISION, SOURCE_SHA256, source
-        source()
-        return {'repo': str(REPO), 'revision': REVISION, 'hand_source_sha256': SOURCE_SHA256}
-    o = options[section]
-    repo = Path(o['repo'])
-    revision = subprocess.check_output(['git', '-C', str(repo), 'rev-parse', 'HEAD'], text=True).strip()
-    files = {'wilor': ['checkpoint', 'detector', 'model_config', 'mano'], 'mask': ['checkpoint'],
-             'camera': [], 'refine': []}[section]
-    paths = [Path(o[key]) for key in files]
-    if section == 'wilor':
-        paths.append(Path(o['mano']).parent / 'mano_mean_params.npz')
-    if section == 'camera':
-        paths = [Path(o['checkpoint']) / name for name in ('model.safetensors', 'config.json')]
-    if section == 'mask':
-        paths.append(repo / 'sam3/assets/bpe_simple_vocab_16e6.txt.gz')
-    prior_issue = None
-    if section == 'refine':
-        paths = [Path(options['wilor']['mano']), *sorted((repo / '_DATA/BMC').glob('*.npy'))]
-        if len(paths) < 8:
-            raise FileNotFoundError('DynHaMR BMC assets missing')
-        if o.get('run_prior', True):
-            from .hmp import resource_paths
-            try:
-                assets = resource_paths(repo, Path(o['prior_config']))
-                absent = [str(p) for p in assets if not p.is_file()]
-                if absent:
-                    prior_issue = 'HMP assets missing: ' + ', '.join(absent)
-                paths.extend(p for p in assets if p.is_file())
-            except ValueError as error:
-                prior_issue = str(error)
-    if not Path(o['python']).is_file():
-        raise FileNotFoundError(o['python'])
-    identity = {'repo': str(repo), 'revision': revision, 'files': [content_identity(p) for p in paths]}
-    if prior_issue:
-        identity['prior_resources_issue'] = prior_issue
-    return identity
-
-
-def _run_wilor(video, camera, options, out, *, candidates=None, corrections=None):
-    o = options['wilor']
-    client = WorkerClient([str(Path(o['python']).absolute()), str(Path(__file__).parents[1] / 'worker.py')],
-                          Path(o['repo']), o['timeout'])
-    try:
-        response = client.request({**o, 'operation': 'reconstruct_candidates' if corrections else 'infer_candidates',
-            'video': str(video.resolve()), 'out': str(out.resolve()), 'intrinsic': camera.arrays['intrinsic'].tolist(),
-            'candidates': str(candidates.resolve()) if candidates else None, 'corrections': corrections or {}})
-        return read_artifact(Path(response['artifact']), expected_kind='candidates')
-    finally:
-        client.close()
-
-
 def validate_published(src: Path, dst: Path, options: dict | None = None) -> dict:
     path = Path(dst) / HANDS_WILOR
     artifact = read_artifact(path, expected_kind='prediction')
@@ -199,183 +131,3 @@ def validate_published(src: Path, dst: Path, options: dict | None = None) -> dic
         if upstream.meta['signature'] != record['signature']:
             raise ValueError('WiLoR upstream artifact changed')
     return meta
-
-
-def validate_pipeline_models(meta: dict) -> None:
-    options = meta['pipeline_options']
-    checked = {}
-    for record in meta.get('artifacts', []):
-        artifact = read_artifact(Path(record['path']), expected_kind=record['kind'])
-        if artifact.meta.get('implementation') != implementation_identity(record['kind']):
-            raise ValueError('WiLoR implementation changed; use a new output directory')
-        for section, expected in artifact.meta.get('models', {}).items():
-            if section not in checked:
-                checked[section] = model_identity(section, options)
-            if checked[section] != expected:
-                raise ValueError('WiLoR model changed; use a new output directory')
-
-
-def publish_prediction(src: Path, dst: Path, artifact: Artifact, options: dict, *, artifacts=()) -> None:
-    o = options['camera']
-    result = derive(artifact, 'prediction', pipeline=True, pipeline_options=options, artifacts=list(artifacts),
-                    published_stage=artifact.meta['kind'], input=file_identity(video_path(src)),
-                    video_content=content_identity(video_path(src)),
-                    calibration_input=file_identity(Path(o['calibration'])) if o['calibration'] else None,
-                    camera_inputs={key: content_identity(o[key]) for key in ('calibration', 'poses') if o[key]},
-                    options={'camera_mode': o['source'], 'calibration': o['calibration'], 'confidence': options['wilor']['confidence']})
-    result.arrays['timestamps'] = np.arange(len(result.arrays['valid'])) / float(result.arrays['fps'])
-    path = Path(dst) / HANDS_WILOR
-    if path.exists() or path.with_suffix('.json').exists():
-        existing = read_artifact(path, expected_kind='prediction')
-        if existing.meta['upstream_signature'] == artifact.meta['signature'] and existing.meta['pipeline_options'] == options:
-            return
-        raise ValueError('published selection changed; use a new output directory')
-    if (Path(dst) / GRIPPER).exists() or (Path(dst) / 'action/base.json').exists():
-        raise ValueError('existing downstream outputs; use a new output directory')
-    write_artifact(path, result)
-
-
-def run_pipeline(src: Path, dst: Path, options: dict, *, stages: tuple[str, ...] | None = None) -> Artifact:
-    from egowhale.wilor.worker import select_candidates
-
-    from .camera import estimate_camera
-    from .gaps import fill_hand_gaps
-    from .masks import estimate_masks, filter_candidates
-    from .refine import refine_tracks
-    from .tracking import apply_depth_bounds, associate_candidates, reject_jumps
-
-    video = video_path(Path(src)).resolve()
-    dst = Path(dst).resolve()
-    root = dst / 'action/wilor_pipeline'
-    root.mkdir(parents=True, exist_ok=True)
-    filtered = any(options[key]['enabled'] for key in ('mask', 'tracking', 'jump'))
-    target = 'final' if options['gaps']['enabled'] else 'refined' if options['refine']['enabled'] else 'filtered' if filtered else 'raw'
-    requested = stages if stages is not None else (target,)
-    if not requested or set(requested) - {'camera', 'raw', 'masks', 'filtered', 'refined', 'final'}:
-        raise ValueError('unknown or empty stages')
-    identity = {'options': options, 'video': content_identity(video), 'camera_inputs': {
-        key: content_identity(options['camera'][key]) for key in ('calibration', 'poses') if options['camera'][key]}}
-    run_id = hashlib.sha256(json.dumps(canonical(identity), sort_keys=True).encode()).hexdigest()
-    marker = root / 'run.json'
-    if marker.exists() and json.loads(marker.read_text())['run_id'] != run_id:
-        raise ValueError('pipeline configuration/input changed; use a new output directory')
-    if not marker.exists():
-        if (dst / HANDS_WILOR).exists() or (dst / HANDS_WILOR_META).exists() or (dst / GRIPPER).exists():
-            raise ValueError('different or existing downstream outputs; use a new output directory')
-        marker.write_text(json.dumps({'run_id': run_id, **identity}, indent=2))
-    made = {}
-    records = []
-
-    def get(name):
-        if name in made:
-            return made[name]
-        dependencies = []
-        models = {}
-        if name == 'camera':
-            cam_o = {**options['camera'], 'motion': options['camera']['motion'] or
-                     (options['refine']['enabled'] and options['refine']['camera_mode'] == 'moving')}
-            if cam_o['source'] == 'da3' or (cam_o['motion'] and not cam_o['poses']):
-                models['camera'] = model_identity('camera', options)
-        elif name in ('candidates', 'raw'):
-            dependencies = [get('camera')] if name == 'candidates' else [get('candidates')]
-            if name == 'candidates':
-                models['wilor'] = model_identity('wilor', options)
-        elif name == 'masks':
-            if not options['mask']['enabled']:
-                raise ValueError('masks stage is disabled')
-            models['mask'] = model_identity('mask', options)
-        elif name == 'filtered':
-            dependencies = [get('candidates'), get('raw')]
-            if options['mask']['enabled']:
-                dependencies.append(get('masks'))
-        elif name == 'refined':
-            if not options['refine']['enabled']:
-                raise ValueError('refine stage is disabled')
-            dependencies = [get('filtered' if filtered else 'raw'), get('camera')]
-            if dependencies[0].arrays['valid'].any():
-                models['refine'] = model_identity('refine', options)
-        elif name == 'final':
-            dependencies = [get('refined' if options['refine']['enabled'] else 'filtered' if filtered else 'raw')]
-            if options['gaps']['enabled']:
-                models['wilor'] = model_identity('wilor', options)
-        if ((name == 'masks' and options['mask']['backend'] == 'author-video') or
-                (name == 'filtered' and any(options[key]['enabled'] and options[key]['method'] == 'author'
-                                           for key in ('tracking', 'jump')))):
-            models['author'] = model_identity('author', options)
-        implementation = implementation_identity(name)
-        signatures = [a.meta['signature'] for a in dependencies]
-        path = root / f'{name}.npz'
-        if path.exists() or path.with_suffix('.json').exists():
-            artifact = read_artifact(path, expected_kind=name)
-            if artifact.meta.get('run_id') != run_id or artifact.meta.get('dependency_signatures') != signatures or artifact.meta.get('models') != models or artifact.meta.get('implementation') != implementation:
-                raise ValueError(f'{name} upstream/model changed; use a new output directory')
-        else:
-            print(f'WiLoR pipeline: {name}', file=sys.stderr, flush=True)
-            if name == 'camera':
-                if cam_o['poses']:
-                    cam_o['motion'] = False
-                artifact = estimate_camera(video, {**cam_o, 'out': str(root / 'camera_worker.npz')})
-                if cam_o['poses']:
-                    with np.load(cam_o['poses']) as data:
-                        artifact.arrays['w2c'] = np.asarray(data['w2c'])
-                    artifact.meta['pose_scale'] = cam_o['pose_scale']
-            elif name == 'candidates':
-                artifact = _run_wilor(video, dependencies[0], options, root / 'candidates_worker.npz')
-            elif name == 'raw':
-                artifact = select_candidates(dependencies[0])
-            elif name == 'masks':
-                artifact = estimate_masks(video, {**options['mask'], 'out': str(root / 'masks_worker.npz')})
-            elif name == 'filtered':
-                cand = filter_candidates(dependencies[0], dependencies[2] if options['mask']['enabled'] else None, options['mask'])
-                if options['tracking']['enabled']:
-                    association = associate_candidates(cand, options['tracking'])
-                    ids = association.arrays['candidate_id']
-                    fixes = {str(ids[f, side]): int(side) for f, side in zip(*np.where(association.arrays['needs_reconstruction']))}
-                    if fixes:
-                        cand = _run_wilor(video, get('camera'), options, root / 'corrected_candidates.npz', candidates=root / 'candidates.npz', corrections=fixes)
-                        cand = filter_candidates(cand, dependencies[2] if options['mask']['enabled'] else None, options['mask'])
-                        ids = ids.copy()
-                        selected = ids >= 0
-                        reject = np.zeros_like(selected)
-                        reject[selected] = ~cand.arrays['accepted'][ids[selected]]
-                        ids[reject] = -1
-                    artifact = select_candidates(cand, ids)
-                    artifact.meta['association'] = association.meta
-                else:
-                    artifact = select_candidates(cand)
-                artifact = derive(artifact, 'filtered')
-                for frame, (lo, hi) in enumerate(zip(cand.arrays['offsets'][:-1], cand.arrays['offsets'][1:])):
-                    for side in range(2):
-                        rejected = [i for i in range(lo, hi) if cand.arrays['detector_side'][i] == side and not cand.arrays['accepted'][i]]
-                        if not artifact.arrays['valid'][frame, side] and rejected:
-                            artifact.arrays['reasons'][frame, side] |= np.bitwise_or.reduce(cand.arrays['reasons'][rejected])
-                artifact = reject_jumps(artifact, options['jump'])
-            elif name == 'refined':
-                artifact = refine_tracks(dependencies[0], dependencies[1], video,
-                    {**options['refine'], 'workspace': str(root / 'dynhamr'), 'mano': options['wilor']['mano'],
-                     'identity': {'models': models, 'implementation': implementation, 'dependencies': signatures}, 'depth_bounds': [options['depth_bounds']['min'], options['depth_bounds']['max']] if options['depth_bounds']['enabled'] else None})
-                if options['depth_bounds']['enabled']:
-                    artifact = apply_depth_bounds(artifact, options['depth_bounds']['min'], options['depth_bounds']['max'])
-            elif name == 'final':
-                if options['gaps']['enabled']:
-                    gap_o = {**options['wilor'], **options['gaps'], 'out': str(root / 'final_worker.npz')}
-                    if options['refine']['enabled'] and options['depth_bounds']['enabled']:
-                        gap_o['depth_bounds'] = [options['depth_bounds']['min'], options['depth_bounds']['max']]
-                    artifact = fill_hand_gaps(dependencies[0], gap_o)
-                    if 'depth_bounds' in gap_o:
-                        artifact = apply_depth_bounds(artifact, *gap_o['depth_bounds'])
-                else:
-                    artifact = derive(dependencies[0], 'final', gaps_disabled=True)
-            artifact.meta.update(kind=name, run_id=run_id, dependency_signatures=signatures, models=models, implementation=implementation)
-            write_artifact(path, artifact)
-        made[name] = artifact
-        records.append({'path': str(path), 'kind': name, 'signature': artifact.meta['signature']})
-        return artifact
-
-    result = None
-    for name in requested:
-        result = get(name)
-    if options['publish']['stage'] in made and any(name in requested for name in ('raw', 'filtered', 'refined', 'final')):
-        publish = get(options['publish']['stage'])
-        publish_prediction(video, dst, publish, options, artifacts=records)
-    return result

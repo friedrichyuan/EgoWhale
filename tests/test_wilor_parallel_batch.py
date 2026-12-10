@@ -14,14 +14,11 @@ from unittest.mock import Mock, patch
 import cv2
 import numpy as np
 
-from egowhale.wilor.parallel_stages import execute, read_candidates, save_candidates
-from egowhale.wilor.retarget_export import BATCH_RETARGET_HDF5, export_existing
-from egowhale.wilor.synced import CONFIG, RUNNER, identity
+from egowhale.wilor.pipeline.parallel_stages import execute, read_candidates, save_candidates
+from egowhale.wilor.pipeline.retarget_export import BATCH_RETARGET_HDF5, export_existing
+from egowhale.wilor.pipeline.synced import CONFIG, RUNNER, identity
 from egowhale.wilor.pipeline.hmp import windows
-
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
-from wilor_parallel_batch import Batch, Job
+from egowhale.wilor.pipeline.wilor_parallel_batch import Batch, Job
 
 
 class FakeClient:
@@ -73,13 +70,21 @@ class WiLoRParallelTests(unittest.TestCase):
             args = {"video": str(source), "output": str(dst), "config": str(CONFIG),
                     "identity": identity(source), "signature": "cpu-smoke"}
 
-            def run(stage, **extra):
-                execute({**args, **extra, "stage": stage, "attempt_dir": str(root / stage)}, experiment, None)
+            def run(stage, models=None, **extra):
+                execute({**args, **extra, "stage": stage, "attempt_dir": str(root / stage)}, experiment, models)
 
             run("prepare")
             work = dst / "action/wilor_ego2robot"
-            (work / "cam_intrinsics.json").write_text(json.dumps(
-                {"left": {"fx": 50, "fy": 50, "cx": 40, "cy": 24}}))
+            models = experiment.ResidentModels()
+            models.depth_model = Mock()
+            models.depth_model.predict.return_value = {
+                "c2w": np.broadcast_to(np.eye(4), (8, 4, 4)),
+                "intrinsics_orig": np.array([[50., 0., 40.], [0., 50., 24.], [0., 0., 1.]]),
+                "is_metric": {},
+                "vfov": 0.,
+            }
+            run("camera", models=models, max_views=128)
+            self.assertEqual(json.loads((work / "cam_intrinsics.json").read_text())["is_metric"], 0)
             row = candidate(.8)
             row.focal_length = 100.
             row.cam_t = [0, 0, .6]
@@ -124,7 +129,9 @@ class WiLoRParallelTests(unittest.TestCase):
         self.assertEqual(windows(266), [(0, 128), (112, 240), (224, 266)])
 
     def test_gpu_branches_overlap_and_failed_window_falls_back(self):
-        with tempfile.TemporaryDirectory() as directory, patch("wilor_parallel_batch.ResidentClient", FakeClient):
+        with tempfile.TemporaryDirectory() as directory, patch(
+            "egowhale.wilor.pipeline.wilor_parallel_batch.ResidentClient", FakeClient
+        ):
             root = Path(directory)
             (root / "final_videos").mkdir()
             job = Job(1, root / "test.mp4", root / "one", {}, "mock-signature")

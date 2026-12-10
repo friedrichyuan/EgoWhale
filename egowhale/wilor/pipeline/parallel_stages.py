@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from egowhale.wilor.pipeline.hmp import merge_windows
-from egowhale.wilor.synced import SYNC_ROOT, identity, publish
+from egowhale.wilor.pipeline.synced import PIPELINE_ROOT, identity, publish
 
 CANDIDATE_FIELDS = {
     "bbox": ((4,), np.float32),
@@ -72,7 +72,7 @@ def optimize_command(cfg, work, args, timeout=None):
     from ego2robot.utils.progress import run_streamed_command
 
     repo = Path(cfg.dynhamr_root)
-    launcher = SYNC_ROOT / "scripts/run_dynhamr.py"
+    launcher = PIPELINE_ROOT / "scripts/run_dynhamr.py"
     proc = run_streamed_command(
         [cfg.dynhamr_python, str(launcher), "--dynhamr-root", str(repo), *args],
         cwd=repo / "dyn-hamr", stdout_path=work / "stdout.log", stderr_path=work / "stderr.log",

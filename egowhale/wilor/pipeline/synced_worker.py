@@ -13,17 +13,17 @@ from pathlib import Path
 import sys
 import traceback
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
-from egowhale.wilor.retarget_export import RETARGET_HDF5
-from egowhale.wilor.synced import CONFIG, RUNNER, SYNC_ROOT, identity, run
+from egowhale.wilor.pipeline.retarget_export import RETARGET_HDF5
+from egowhale.wilor.pipeline.synced import CONFIG, RUNNER, PIPELINE_ROOT, identity, run
 from egowhale.wilor.step import WiLoR
 
 RESPONSE = '@@EGOWHALE_WILOR_RESPONSE@@'
 
 
 def main():
-    sys.path.insert(0, str(SYNC_ROOT))
+    sys.path.insert(0, str(PIPELINE_ROOT))
     spec = importlib.util.spec_from_file_location('resident_hand_experiment', RUNNER)
     experiment = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(experiment)
@@ -38,7 +38,7 @@ def main():
                 if request.get('command') == 'stop':
                     break
                 if request.get('parallel'):
-                    from egowhale.wilor.parallel_stages import execute
+                    from egowhale.wilor.pipeline.parallel_stages import execute
                     os.environ['EGOHAND_VIDEO_LABEL'] = request['label']
                     os.environ['EGOHAND_PROGRESS_FILE'] = request['progress_file']
                     execute(request, experiment, models)

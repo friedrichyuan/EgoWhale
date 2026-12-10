@@ -10,10 +10,15 @@ images correctly for each hand.
 import os
 import sys
 import logging
+from pathlib import Path
+from typing import Any
+
 import numpy as np
 import cv2
 import torch
-from pathlib import Path
+from omegaconf import DictConfig, ListConfig
+from omegaconf.base import ContainerMetadata, Metadata
+from omegaconf.nodes import AnyNode
 from ego2robot.utils.progress import report_progress
 
 logger = logging.getLogger(__name__)
@@ -22,6 +27,11 @@ ANYHAND_DEFAULT_ROOT = os.environ.get(
     "ANYHAND_ROOT",
     str(Path(__file__).resolve().parents[2] / "third_party" / "AnyHand"),
 )
+
+
+def _checkpoint_metadata_mapping(_factory=None):
+    """Restore the entries of a training metadata mapping without its default factory."""
+    return {}
 
 
 class AnyHandWrapper:
@@ -60,11 +70,17 @@ class AnyHandWrapper:
             else:
                 from anyhand import AnyHandPredictor
             logger.info(f"Loading AnyHand (backend={self.backend}) from {self.anyhand_root}")
-            self._predictor = AnyHandPredictor(
-                backend=self.backend,
-                device=self.device,
-                det_conf=self.det_thresh,
-            )
+            # The released WiLoR checkpoint embeds an OmegaConf training configuration.
+            # Its weights-only unpickler can populate plain dicts but not defaultdicts.
+            with torch.serialization.safe_globals([
+                dict, int, list, Any, DictConfig, ListConfig, ContainerMetadata, Metadata, AnyNode,
+                (_checkpoint_metadata_mapping, "collections.defaultdict"),
+            ]):
+                self._predictor = AnyHandPredictor(
+                    backend=self.backend,
+                    device=self.device,
+                    det_conf=self.det_thresh,
+                )
         finally:
             os.chdir(prev_cwd)
 

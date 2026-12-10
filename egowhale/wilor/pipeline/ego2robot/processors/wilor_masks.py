@@ -55,7 +55,7 @@ def propagate_masks(predictor, source, save_path, shape=None, max_frames=0):
         if shape is None:
             infer_masks(predictor, source, masks)
             return
-        from egowhale.wilor.parallel_stages import rgb_frames
+        from egowhale.wilor.pipeline.parallel_stages import rgb_frames
         from contextlib import closing
         from itertools import islice
 

@@ -9,8 +9,11 @@ from unittest.mock import patch
 import cv2
 import numpy as np
 
-from egowhale.wilor import synced
-from egowhale.wilor.step import WiLoR, validate_prediction_input
+from egowhale.paths import HANDS_WILOR
+from egowhale.wilor.pipeline import synced
+from egowhale.wilor.pipeline.contracts import Artifact, write_artifact
+from egowhale.wilor.pipeline.runner import content_identity, load_options
+from egowhale.wilor.step import WiLoR, file_identity, validate_prediction_input
 
 ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = ROOT.parent / 'ego2robot_blog'
@@ -27,15 +30,13 @@ class SyncedNodeTests(unittest.TestCase):
                          'ego2robot/utils/progress.py',
                          ):
             with self.subTest(file=relative):
-                actual = (synced.SYNC_ROOT / relative).read_text()
+                actual = (synced.PIPELINE_ROOT / relative).read_text()
                 expected = (REFERENCE / relative).read_text()
                 self.assertEqual(actual, expected)
         import yaml
         config = yaml.safe_load(synced.CONFIG.read_text())
-        local_overrides = ('split', 'resident', 'legacy', 'long_video', 'save_depth_maps', 'min_hand_detection_rate')
-        hand_config = {k: v for k, v in config.items() if k not in local_overrides}
-        self.assertEqual(hand_config, yaml.safe_load((synced.SYNC_ROOT / 'configs/hand_experiment.yaml').read_text()))
-        base = {k: v for k, v in hand_config.items() if not k.startswith('dynhamr_smooth_')}
+        local_overrides = ('split', 'resident', 'long_video', 'save_depth_maps', 'min_hand_detection_rate')
+        base = {k: v for k, v in config.items() if k not in local_overrides and not k.startswith('dynhamr_smooth_')}
         self.assertEqual(base, yaml.safe_load((REFERENCE / 'configs/hand_experiment.yaml').read_text()))
 
     def test_node_publishes_same_points_with_egowhale_coordinate_scale(self):
@@ -66,7 +67,7 @@ class SyncedNodeTests(unittest.TestCase):
                 self.assertIn('--video-only', command)
                 return subprocess.CompletedProcess(command, 0)
             node = WiLoR()
-            with patch('egowhale.wilor.synced.subprocess.run', side_effect=fake_runner):
+            with patch('egowhale.wilor.pipeline.synced.subprocess.run', side_effect=fake_runner):
                 node.run(video, root / 'out')
             meta = validate_prediction_input(video, root / 'out')
             self.assertEqual(meta['source'], 'ego2robot_sync')
@@ -80,6 +81,45 @@ class SyncedNodeTests(unittest.TestCase):
                 self.assertTrue(np.isnan(result['confidence']).all())
             node.validate_outputs(video, root / 'out')
 
+    def test_retired_pipeline_prediction_can_still_be_read_and_validated(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            video = root / 'source.mp4'
+            video.write_bytes(b'original video')
+            config = root / 'old_config.yaml'
+            config.write_text('publish: {stage: final}\n')
+            output = root / 'out'
+            arrays = {
+                'frame_index': np.arange(1),
+                'fps': np.float32(30),
+                'valid': np.ones((1, 2), dtype=bool),
+                'joints_camera': np.full((1, 2, 21, 3), .3, dtype=np.float32),
+                'keypoints_2d': np.full((1, 2, 21, 2), 20, dtype=np.float32),
+            }
+            upstream_path = output / 'final.npz'
+            upstream = Artifact(arrays, {'kind': 'final'})
+            write_artifact(upstream_path, upstream)
+            prediction = Artifact(arrays, {
+                'kind': 'prediction',
+                'pipeline': True,
+                'pipeline_options': load_options(config),
+                'published_stage': 'final',
+                'input': file_identity(video),
+                'video_content': content_identity(video),
+                'artifacts': [{'path': str(upstream_path), 'kind': 'final', 'signature': upstream.meta['signature']}],
+            })
+            write_artifact(output / HANDS_WILOR, prediction)
+
+            options = {'pipeline_config': config}
+            metadata = validate_prediction_input(video, output, options)
+            self.assertEqual(metadata['published_stage'], 'final')
+            self.assertEqual(metadata['signature'], prediction.meta['signature'])
+
+            upstream.meta['changed'] = True
+            write_artifact(upstream_path, upstream)
+            with self.assertRaisesRegex(ValueError, 'upstream artifact changed'):
+                validate_prediction_input(video, output, options)
+
     def test_hdf5_is_rejected_before_starting_or_creating_outputs(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -88,7 +128,7 @@ class SyncedNodeTests(unittest.TestCase):
                 source.write_bytes(b'annotated episode')
                 output = root / 'out'
                 with self.subTest(extension=extension), \
-                     patch('egowhale.wilor.synced.subprocess.run') as runner:
+                     patch('egowhale.wilor.pipeline.synced.subprocess.run') as runner:
                     with self.assertRaisesRegex(ValueError, 'Retarget'):
                         WiLoR().run(source, output)
                     with self.assertRaisesRegex(ValueError, 'Retarget'):

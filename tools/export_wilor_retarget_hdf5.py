@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from egowhale.wilor.retarget_export import export_existing
+from egowhale.wilor.pipeline.retarget_export import export_existing
 
 
 def main() -> int:

@@ -192,7 +192,8 @@ class DepthPoseProcessor(BaseProcessor):
                 "hfov": result.get("hfov"),
                 "vfov": result.get("vfov"),
                 "focal": result.get("focal"),
-                "is_metric": int(result.get("is_metric", 0)),
+                # DA3 can return an empty mapping for models without a metric flag.
+                "is_metric": int(result.get("is_metric") or 0),
             }
             if K is not None:
                 import math

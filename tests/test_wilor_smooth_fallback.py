@@ -11,13 +11,13 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from egowhale.wilor.synced import SYNC_ROOT
+from egowhale.wilor.pipeline.synced import PIPELINE_ROOT
 
-sys.path.insert(0, str(SYNC_ROOT))
+sys.path.insert(0, str(PIPELINE_ROOT))
 from ego2robot.processors.hand_processor import HandProcessor
 from ego2robot.utils.optimization_quality import assess_smooth_result
 
-SPEC = importlib.util.spec_from_file_location('smooth_fallback_launcher', SYNC_ROOT / 'scripts/run_dynhamr.py')
+SPEC = importlib.util.spec_from_file_location('smooth_fallback_launcher', PIPELINE_ROOT / 'scripts/run_dynhamr.py')
 launcher = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(launcher)
 

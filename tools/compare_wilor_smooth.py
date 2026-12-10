@@ -13,9 +13,9 @@ from omegaconf import OmegaConf
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from egowhale.wilor.synced import SYNC_ROOT
+from egowhale.wilor.pipeline.synced import PIPELINE_ROOT
 
-sys.path.insert(0, str(SYNC_ROOT))
+sys.path.insert(0, str(PIPELINE_ROOT))
 from ego2robot.processors.hand_processor import HandProcessor
 from ego2robot.utils.optimization_quality import assess_smooth_result
 

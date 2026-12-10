@@ -15,8 +15,10 @@ import threading
 import time
 import uuid
 
-from batch_wilor_ego2robot import ROOT, ResidentClient, safe_name
-from egowhale.wilor.retarget_export import BATCH_RETARGET_HDF5, RETARGET_HDF5
+from egowhale.paths import ROOT
+
+from .batch_wilor_ego2robot import ResidentClient, safe_name
+from .retarget_export import BATCH_RETARGET_HDF5, RETARGET_HDF5
 
 ROLE = {"prepare": "prepare", "camera": "camera", "candidates": "wilor",
         "masks": "mask", "tracks": "postprocess", "optimizer_input": "postprocess",
@@ -419,7 +421,7 @@ class Batch:
 
 
 def run_parallel(document, args, videos, output_root, config, python, parser):
-    from egowhale.wilor.synced import identity, signature
+    from egowhale.wilor.pipeline.synced import identity, signature
 
     options = document.split
     refined = bool(document.get("dynhamr_enabled", False))

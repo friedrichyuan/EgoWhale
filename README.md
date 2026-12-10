@@ -31,7 +31,7 @@ EgoWhale is a modular pipeline for synthesizing robot demonstrations from egocen
 EgoWhale synthesizes demonstrations for four robot platforms. From top to bottom, the examples show Piper coloring, Franka cleaning cups, UR5e raking a sand garden, and ARX ACone handling an AirPods charging case.
 
 <p align="center">
-  <img src="docs/four_bodies.jpg" alt="EgoWhale synthesis examples for Piper, Franka, UR5e, and ARX ACone" width="100%">
+  <img src="docs/preview.png" alt="EgoWhale synthesis examples for Piper, Franka, UR5e, and ARX ACone" width="80%">
 </p>
 
 ## Quick Start
@@ -114,7 +114,11 @@ bash scripts/batch.sh cfgs/bench8_sttn.yaml \
   --out outputs
 ```
 
-`--episodes` accepts HDF5 files, dataset directories, or `.txt` lists of episode paths. Results go to `outputs/my_run/`, with `batch.jsonl` episode records and TensorBoard events in `tb/`. Configure GPU pools, shared action actors, IO queues, and memory limits in [YAML](cfgs/bench8_sttn.yaml).
+`--episodes` accepts HDF5 files, dataset directories, or `.txt` lists of episode paths. Results go to `outputs/my_run/`, with `batch.jsonl` episode records and TensorBoard events in `tb/`. Configure GPU pools, shared action actors, IO queues, and memory limits in [YAML](cfgs/bench8_sttn.yaml). Or you can simply run `start.sh` like:
+
+```
+bash scripts/start.sh <limit> <episode_txt> <out_path>
+```
 
 The supplied preset targets **8 GPUs and a high-memory host**. Adjust its resources for your machine. `--limit 1` runs one episode with the configured resources.
 

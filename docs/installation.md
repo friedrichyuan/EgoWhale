@@ -1,6 +1,6 @@
 # Installation
 
-Run the default **ARX ACone + STTN** pipeline on Linux with an annotated HDF5/MP4 pair.
+After cloning this repository, you can follow this guide to set up the environment, prepare thirdparty models, and run the default **ARX ACone + STTN** pipeline on Linux with an annotated HDF5/MP4 pair.
 
 If you already have an annotated pair, skip Step 5. That step prepares WiLoR for hand reconstruction from MP4 files without hand annotations.
 
@@ -9,7 +9,6 @@ If you already have an annotated pair, skip Step 5. That step prepares WiLoR for
 You need Conda, Git, and an NVIDIA driver that supports CUDA 12.8 and provides EGL for headless MuJoCo rendering. If `conda` is missing, install [Miniforge](https://github.com/conda-forge/miniforge#install) and open a new shell.
 
 ```bash
-nvidia-smi
 git clone https://github.com/friedrichyuan/EgoWhale.git
 cd EgoWhale
 ```

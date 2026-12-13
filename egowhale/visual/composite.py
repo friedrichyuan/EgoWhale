@@ -1,4 +1,14 @@
-"""Paste the rendered ARX arm onto the inpainted video. The arm is pasted; the gripper uses depth."""
+"""Merge rendered pieces onto the inpainted background with depth-aware gripper occlusion.
+
+Compositing rule (`_composite`) at 0.5x source resolution:
+  - Arm pixels (`part == 1`): always pasted directly over the inpainted background.
+  - Gripper pixels (`part == 2`): occluded (`scene_depth < robot_depth`) by foreground objects,
+    EXCEPT inside the dilated original human-hand mask (`~dilated`) where `scene_depth` still
+    reflects the removed human hand rather than a real scene occluder.
+
+All pieces are concatenated in order into `<episode_out>/visual/composite.mp4` (`T + P - 1` frames
+when an `Approach` prefix of length `P` is present, holding background/depth frame 0 during the prefix).
+"""
 
 from __future__ import annotations
 
@@ -59,6 +69,7 @@ def _composite(background, robot, robot_mask, gripper_mask, robot_depth, scene_d
     count = min(len(background), len(robot), len(scene_depth), len(hand))
     image = background[:count].copy()
     for index in range(count):
+        # Ignore scene_depth inside the dilated human-hand mask: DA3 saw the person's hand there before inpainting.
         dilated = cv2.dilate(hand[index].astype(np.uint8), _HAND_KERNEL, iterations=1).astype(bool)
         arm = robot_mask[index] & ~gripper_mask[index]
         hidden = gripper_mask[index] & (scene_depth[index] < robot_depth[index]) & ~dilated

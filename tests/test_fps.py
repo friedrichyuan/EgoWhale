@@ -70,12 +70,44 @@ def test_velocity_uses_episode_timebase(monkeypatch):
         assert float(a[k]) == float(b[k])
 
 
-def test_approach_resampling_duration():
-    path = np.array([[0., 1.], [1., 2.], [2., 3.]])
+def test_approach_resampling_duration(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    path = np.array([[0., 1.], [1., 2.], [2., 3.]], dtype=np.float32)
+
+    class FakeOptimizer:
+        joint_names = ["j0", "j1"]
+
+        def solve_cspace(self, goal_state, current_state):
+            return SimpleNamespace(
+                js_solution=SimpleNamespace(position=torch.from_numpy(path), dt=torch.tensor([0.5], dtype=torch.float32))
+            )
+
+    monkeypatch.setitem(
+        sys.modules,
+        "curobo.trajectory_optimizer",
+        SimpleNamespace(
+            TrajectoryOptimizer=lambda cfg: FakeOptimizer(),
+            TrajectoryOptimizerCfg=SimpleNamespace(create=lambda **kw: kw),
+        ),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "curobo.types",
+        SimpleNamespace(JointState=SimpleNamespace(from_position=lambda p, joint_names: p)),
+    )
+    orig_tensor = torch.tensor
+    monkeypatch.setattr(
+        approach.torch,
+        "tensor",
+        lambda data, *a, **kw: orig_tensor(data, *a, **{k: v for k, v in kw.items() if k != "device"}),
+    )
+    group = SimpleNamespace(config={}, joints=("j0", "j1"), home=path[0])
     for fps in (18, 24, 30):
-        sampled = approach._resample_path(path, 0.5, fps)
+        sampled = approach._trajopt(path[-1], group, fps=fps)
         assert len(sampled) == fps + 1
-        np.testing.assert_array_equal(sampled[[0, -1]], path[[0, -1]])
+        np.testing.assert_allclose(sampled[[0, -1]], path[[0, -1]])
 
 
 def test_render_rejects_wrong_timebase_before_rendering(tmp_path, monkeypatch):
@@ -91,6 +123,10 @@ def test_render_rejects_wrong_timebase_before_rendering(tmp_path, monkeypatch):
 @pytest.mark.parametrize("fps", [24.0, 30.0])
 @pytest.mark.parametrize("with_confidences", [True, False])
 def test_converter_preserves_duration_and_alignment(tmp_path, fps, with_confidences):
+    import shutil
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg unavailable")
     path = Path(__file__).resolve().parents[1] / "tools/downsample_egodex.py"
     spec = importlib.util.spec_from_file_location("downsample", path)
     module = importlib.util.module_from_spec(spec)

@@ -1,6 +1,11 @@
-"""Remove the person. STTN by default; ProPainter is kept as the slower, higher-quality choice.
+"""Per-piece video inpainting to remove the human operator from the scene background.
 
-The weights stay on the inpaint actor. Only one model is loaded per process.
+Supports two interchangeable backends (both producing `visual/inpaint.mp4` at 0.5x source resolution):
+  - `sttn` (default): Fast full-frame spatio-temporal transformer (`egowhale.visual.sttn`, `box=None`).
+  - `propainter`    : Higher-detail optical-flow completion (`egowhale.visual.paint`) operating only on
+                      the 16px-aligned union bounding box of the person mask and pasting back in chunks.
+
+Weights stay resident on each Ray `InpaintActor`; only one backend is loaded per worker process.
 """
 
 from __future__ import annotations

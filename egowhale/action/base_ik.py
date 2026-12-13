@@ -1,4 +1,16 @@
-"""Joint base pose and arm trajectory, seeded by cuRobo IK and refined with smoothness."""
+"""Joint robot base placement and whole-episode inverse kinematics with smoothness refinement.
+
+Reads retargeted camera-frame gripper targets (`action/gripper.npz`) and solves each robot
+`SolveGroup` in two stages (or dispatches to `base_ik_seq` when streaming batch IK is configured):
+  1. Grid-search candidate base offsets in the camera frame using batched cuRobo L-BFGS IK seeds.
+  2. Jointly refine the winning base pose and continuous joint trajectory for pose tracking,
+     joint continuity, velocity, and jerk smoothness.
+
+Outputs:
+  - `action/base.json`: `{bases: {group_name: 4x4_matrix}, losses: ..., group_losses: ...}`
+    (default `base_frame` is `"camera"`, placing the base rigidly relative to the ego camera).
+  - `action/ik.npz`   : `{joint_names: (J,), joint_positions: (T, J) float32, fps: float32}`.
+"""
 
 from __future__ import annotations
 

@@ -1,4 +1,13 @@
-"""Render the ARX arm from the action outputs alone. Composite pastes it later."""
+"""Per-piece headless MuJoCo EGL rendering of the synthesized robot motion.
+
+Reads `action/ik.npz`, `action/base.json`, `action/gripper.npz`, and optional `action/prefix.npz`
+(prepended only to piece 0, replacing IK frame 0 to yield `N_piece + P - 1` frames).
+
+Output artifact (`visual/render.npz` at 0.5x source resolution):
+  - `rgb`  : `(T_out, H/2, W/2, 3)` uint8 robot appearance masked to zero outside the robot silhouette.
+  - `part` : `(T_out, H/2, W/2)` uint8 semantic label (`0` = background, `1` = arm/body, `2` = gripper jaws).
+  - `depth`: `(T_out, H/2, W/2)` float32 metric depth in meters, retained only on gripper pixels (`part == 2`).
+"""
 
 from __future__ import annotations
 

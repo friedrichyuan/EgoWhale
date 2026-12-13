@@ -1,4 +1,16 @@
-"""Scene depth from Depth Anything 3 in short independent windows, scaled to meters by the tracked hand."""
+"""Per-piece metric scene depth estimation from Depth Anything 3 (DA3-GIANT), calibrated by 3D hand joints.
+
+DA3 predicts affine/scale-ambiguous depth over short `WINDOW`-frame views. To align scene depth
+with the camera-frame robot geometry rendered by MuJoCo, each window's scale is calibrated using
+a three-tier hierarchy:
+  1. Direct hand consensus (`_hand_scale`): median ratio between tracked 3D hand-joint depths and DA3
+     predictions (requiring `>= _HAND_MIN` visible joints and rejecting >20% occlusion outliers).
+  2. Piece-level hand median (`borrowed`): median of valid window hand scales across the same piece.
+  3. Camera-trajectory Umeyama SVD scale (`_metric_scale`): fallback when hands never enter view.
+
+Output artifact (`visual/depth.npz`):
+  - `depth`: `(T_piece, H * SCALE, W * SCALE)` float32 metric depth in meters.
+"""
 
 from __future__ import annotations
 

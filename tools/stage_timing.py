@@ -2,7 +2,7 @@
 
     python tools/stage_timing.py --episodes timing.txt --out DIR
 
-The episodes are the HDF5 paths in the list, in order (tools/episode_list.py picks them from the designed list).
+The episodes are the HDF5 paths in the list, in order (one path per line).
 Model loading is timed apart from compute. One JSON line per stage goes to DIR/timing.jsonl, and a table to stdout.
 """
 

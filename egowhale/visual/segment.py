@@ -1,4 +1,11 @@
-"""SAM 3 keyframes plus Cutie propagation. Both weights stay on the segment actor."""
+"""Per-piece person segmentation combining SAM 3 keyframe prompts with Cutie video propagation.
+
+Strategy:
+  - Prompt SAM 3 (`"person"`) every `_STRIDE = 10` frames at full source resolution.
+  - Propagate keyframe masks across intermediate frames with Cutie at `_SHORT = 480` short-side resolution.
+  - Close small interior holes morphologically and save bit-packed boolean masks (`(T_piece, H, W)`)
+    to `visual/masks.npz` via `egowhale.media.save_masks`.
+"""
 
 from __future__ import annotations
 

@@ -15,7 +15,7 @@ from egowhale.robots import ROBOT_NAMES
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the episode DAG on Ray pools, as a config in cfgs/ describes.")
-    parser.add_argument("config", type=Path, help="YAML config, e.g. cfgs/bench8_len1000.yaml")
+    parser.add_argument("config", type=Path, help="YAML config, e.g. cfgs/8gpu_balanced.yaml")
     parser.add_argument("--name", help="experiment name; results go to <out>/<name>/")
     parser.add_argument("--limit", type=int, help="run only the first N episodes")
     parser.add_argument("--episodes", nargs="+", help="replace the config's episodes: .txt lists, HDF5 files, or dataset directories")

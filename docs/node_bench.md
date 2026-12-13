@@ -1,45 +1,106 @@
-# Single-node batch benchmarks
+# Single-Node Stage Benchmarks
 
-Run from the project root with the ego environment activated. One persistent node processes episodes sequentially. No Ray pool and no automatic upstream execution.
+[`scripts/node_bench.sh`](../scripts/node_bench.sh) measures the isolated throughput of a single persistent pipeline stage—either serially on one GPU or in parallel across multiple GPUs/workers—without launching Ray or recomputing upstream stages.
+
+## Quick Examples
+
+### 1. Single-GPU Serial Benchmark
 
 ```bash
-CUDA_VISIBLE_DEVICES=9 bash scripts/node_bench.sh base_ik --robot arx \
-  --episodes datasets/egodex/test_episodes.txt --limit 20 \
-  --inputs-root /path/to/existing/run --out outputs/tmp/base_ik_test
+CUDA_VISIBLE_DEVICES=0 bash scripts/node_bench.sh base_ik \
+  --robot arx \
+  --episodes path/to/episodes.txt --limit 20 \
+  --inputs-root /path/to/existing/run \
+  --out outputs/bench/base_ik_arx
 ```
 
-Select exactly one physical GPU via CUDA_VISIBLE_DEVICES. Render and curate bind EGL to the same physical card. The runner does not select or reserve free GPUs: check availability before starting. Composite can run without a GPU.
+### 2. Multi-GPU Parallel & Streaming IK (`--config` / `--workers`)
 
-Supported stages: retarget, segment, inpaint, depth, base_ik, approach, render, composite, curate.
---episodes accepts HDF5 files, text lists, directories, or multiple such entries. --limit 0 means all.
---robot defaults to arx; piper/dual_piper select two PiPer arms.
---inputs-root uses <task>/<episode>/ layout, identical to pipeline run outputs.
-For stages with no upstream files (retarget, segment, inpaint, depth), omit --inputs-root.
-Upstream piece boundaries are preserved. Otherwise --piece-frames defaults to 600.
---window sets Depth views per window; --inpaint-model selects sttn or propainter.
+Pass `--config` to inherit `robot`, `episodes`, `limit`, `piece_frames`, `inpaint_model`, `window`, and `ik_method` (such as streaming `base_ik_seq`) directly from a batch YAML:
 
-Only known existing pipeline artifacts are symlinked from the input root; the selected node's previous outputs are excluded. Outputs are recomputed into a NEW --out directory, preserving source results. Known upstream artifacts are carried forward so this output root can feed the next isolated node benchmark. Missing inputs fail that episode explicitly, and other episodes continue. Any failures produce exit code 1. Existing --out is rejected; no overwrite/skip flag is provided.
+```bash
+CUDA_VISIBLE_DEVICES=0,1,2,3 bash scripts/node_bench.sh base_ik \
+  --config cfgs/4gpu_balanced.yaml \
+  --workers 4 \
+  --inputs-root /path/to/existing/run \
+  --out outputs/bench/base_ik_seq_4gpu
+```
 
-## Metrics
-results.jsonl records status, frame count/basis, timing and error for every episode.
-summary.json records aggregate all_successful and after_warmup statistics.
-run_config.json records arguments, resolved episodes and selected CUDA device.
+### 3. Merging Multiple Upstream Roots
 
-- node_fps = sum(successfully processed frames) / sum(successful node_s). Includes node input reading, computation and output writing. Explicit step.load time is reported separately; initialization performed lazily inside a node remains in node_s.
-- after_warmup excludes the first --warmup successful episodes (default 1). They are still run and saved. With no remaining samples, FPS is null.
-- compute_fps is available only for action nodes exposing read/compute/save. It includes the entire compute method, including transfers, synchronization inherent in returning CPU data and solver setup. It is not GPU kernel-only FPS. No extra CUDA synchronization was inserted.
-- overall_fps = all successful frames / benchmark wall time, including explicit loading, input preparation, failures and cleanup. Interpreter/import startup is outside this timer.
-- Approach counts generated prefix frames; Render and Composite count output frames including prefix; other nodes count episode frames. Frame basis is recorded per row. Do not compare these denominators blindly.
-- Failed episodes contribute no successful frames. No prior outputs are skipped. Aggregates use summed frames/times, never arithmetic means of per-episode FPS.
+`--inputs-root` accepts multiple run directories when upstream action and visual artifacts live in separate folders (mismatched `pieces.json` layouts or conflicting artifacts raise an explicit error):
 
-This is serial isolated-node throughput. It is not full-pipeline system/fps and does not emulate concurrent Ray actors or prefetched I/O.
+```bash
+bash scripts/node_bench.sh composite \
+  --episodes path/to/episodes.txt --limit 20 \
+  --inputs-root outputs/bench/visual_run outputs/bench/render_run \
+  --out outputs/bench/composite_cpu
+```
 
-## Verification (2026-11-09)
-CPU tests cover persistent-node reuse, input preservation, missing input failures, warmup exclusion, weighted metrics and prefix frame counting. Actual Composite execution on two existing episodes completed using CPU only; current GPUs were occupied, so no new GPU-stage benchmark was run. Existing node implementations are reused without modifying their inference or timing internals.
+---
 
-Project changes: egowhale/node_bench.py, scripts/node_bench.sh, tests/test_node_bench.py, this document.
+## CLI Options
 
-## Optional Approach (2026-11-09)
-Render requires IK, base and gripper metadata; action/prefix.npz is optional. Without it, all IK frames including frame zero are rendered. Composite and Curate use zero prefix offset. With a P-frame prefix, Render retains prefix + IK[1:] (N+P-1 frames). Single-node commands need no new flag.
-Full bench can set top-level approach: false or pass --no-approach; serial python -m egowhale also accepts --no-approach. Defaults preserve Approach generation. These switches do not delete or ignore an existing prefix; use fresh output directories for a no-Approach run.
-See docs/changes/20261109_optional_approach.md for project changes and CPU validation.
+| Flag | Default | Description |
+| --- | --- | --- |
+| `stage` *(positional)* | *(required)* | One of `retarget`, `segment`, `inpaint`, `depth`, `base_ik`, `approach`, `render`, `composite`, `curate`. |
+| `--config PATH` | none | Batch or benchmark YAML supplying defaults (including `nodes.action.ik_method: base_ik_seq`). Explicit CLI flags override YAML values. |
+| `--episodes PATH [...]` | from `--config` | One or more `.hdf5` files, dataset directories, or `.txt` manifests. |
+| `--out DIR` | `<out>/<name>` from `--config` | Fresh output directory (`<task>/<episode>/` layout). Existing directories are rejected so prior files are never skipped or overwritten. |
+| `--inputs-root DIR [...]` | none | Upstream run root(s) providing prerequisite artifacts. Omit for root stages (`retarget`, `segment`, `depth`). |
+| `--robot NAME` | `arx` | Embodiment adapter: `arx`, `piper` (or `dual_piper`), `franka`, or `ur5e`. |
+| `--workers N` | 1 per visible GPU (`1` for `composite`) | Number of persistent worker processes (`spawn`). Assigned round-robin across `CUDA_VISIBLE_DEVICES`. |
+| `--limit N` | `0` *(all)* | Maximum number of episodes to process. |
+| `--warmup N` | `1` | Number of initial successful episodes **per worker** excluded from `after_warmup` throughput. |
+| `--piece-frames N` | `600` | Piece frame length used when no upstream `pieces.json` exists. |
+| `--inpaint-model NAME` | `sttn` | Inpainting backend (`sttn` or `propainter`). |
+| `--window N` | `1` | DA3 views per forward pass for `depth`. |
+
+### GPU & Upstream Artifact Handling
+
+- **GPU binding:** Expose physical GPU indices via `CUDA_VISIBLE_DEVICES` (e.g., `0` or `0,1,2,3`). If `CUDA_VISIBLE_DEVICES` is unset, `scripts/node_bench.sh` auto-detects all GPUs via `nvidia-smi` (or sets `-1` for CPU-only `composite`). `render` and `curate` bind MuJoCo EGL to each worker's assigned physical card.
+- **Chaining benchmarks:** Known upstream artifacts are symlinked into the fresh `--out` directory while excluding previous outputs of the benchmarked stage, so each benchmark's `--out` can directly feed the next downstream benchmark.
+- **Exit code:** Episodes missing prerequisites or throwing errors are recorded and skipped so remaining episodes finish; the process exits with code `1` if any episode fails.
+
+---
+
+## Output Files & Metrics
+
+Each benchmark writes three summary files at the root of `--out`:
+
+- **`results.jsonl`** — one JSON line per episode with `status` (`ok`, `failed`, or `rejected` when `base_ik` finds no valid base candidate), `frames`, `frame_basis`, `node_s`, `episode_wall_s`, `warmup`, `fps`, plus `read_s` / `compute_s` / `save_s` for action stages.
+- **`summary.json`** — updated atomically after each episode with `ok`, `failed`, `rejected`, `load_s`, `wall_s`, `overall_fps`, and aggregate `all_successful` / `after_warmup` blocks.
+- **`run_config.json`** — resolved arguments, `episodes_resolved`, `mode` (`serial_persistent_node` or `parallel_persistent_nodes`), `workers`, and `worker_devices`.
+
+| Metric | Definition |
+| --- | --- |
+| `node_fps` | `sum(frames) / sum(node_s)` across successful episodes (per-worker rate including input reads, compute, and writes; explicit `step.load()` time is reported separately in `load_s`). |
+| `compute_fps` | Available for action stages exposing `read` / `compute` / `save`; `sum(frames) / sum(compute_s)` covering host–device transfers and solver setup. |
+| `overall_fps` | `sum(successful frames) / wall_s` across all workers combined (includes model loading, input symlinking, failures, and teardown). |
+
+> [!NOTE]
+> Frame denominators follow each stage's unit of work: `approach` counts generated prefix frames (`output_prefix_frames`), `render` and `composite` count output video frames including any approach prefix (`N + P - 1`, `output_video_frames`), and all other stages count source episode frames `N` (`episode_frames`). Aggregates always divide summed frames by summed seconds rather than averaging per-episode FPS.
+
+---
+
+## Optional Approach Alignment
+
+`action/prefix.npz` is optional for downstream stages:
+
+- **Without `prefix.npz`** (`--no-approach` or `approach: false`): `render` renders all `N` IK frames starting at frame 0, and `composite` / `curate` use zero prefix offset.
+- **With an `approach` prefix of `P` frames**: `render` splices `prefix + IK[1:]` (`N + P - 1` frames), and `composite` holds background frame 0 across the approach prefix before advancing from frame 1.
+
+---
+
+## All-Stage Cold Timing & Peak VRAM (`tools/stage_timing.py`)
+
+To profile **every stage end-to-end on a single GPU** (separating model load time, runtime, FPS, and peak PyTorch VRAM per stage with GPU memory released between stages), run:
+
+```bash
+CUDA_VISIBLE_DEVICES=0 MUJOCO_GL=egl python tools/stage_timing.py \
+  --episodes path/to/episodes.txt \
+  --out outputs/stage_timing \
+  --inpaint-model sttn
+```
+
+This prints a live table to stdout and appends per-stage JSON lines (`load_s`, `run_s`, `fps`, `peak_gb`, `status`) to `outputs/stage_timing/timing.jsonl`.

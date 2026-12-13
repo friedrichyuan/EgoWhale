@@ -1,4 +1,9 @@
-"""Move from the zero configuration to the first frame with cuRobo TrajOpt."""
+"""Plan a smooth collision-free c-space approach prefix from home pose to the first IK frame.
+
+Reads `action/ik.npz` (`T` frames) and writes `action/prefix.npz` (`P` frames, same named-motion
+schema) ending exactly on IK frame 0 with C1-matched discrete velocity into frame 1. Downstream
+`Render` and `Composite` splice `prefix` + `IK[1:]` into a seamless `T + P - 1` frame sequence.
+"""
 
 from __future__ import annotations
 
@@ -111,7 +116,7 @@ def _ease(count: int) -> np.ndarray:
 
 
 def _match_arrival(path: np.ndarray, goal: np.ndarray, end_step: np.ndarray, tail: int = 8, origin=None) -> np.ndarray:
-    """Quintic the last samples so the prefix arrives on the first IK frame and its next step."""
+    """Blend the last `tail` samples with a cubic Hermite curve matching `goal` and `end_step` (`q[1] - q[0]`)."""
     path = np.array(path, dtype=np.float64, copy=True)
     tail = min(tail, len(path) - 1)
     start = len(path) - 1 - tail

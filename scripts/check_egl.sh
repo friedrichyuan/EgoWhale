@@ -18,7 +18,7 @@ import mujoco
 import numpy as np
 from OpenGL import GL
 
-model = mujoco.MjModel.from_xml_path("assets/mujoco_arx_scene/scene.xml")
+model = mujoco.MjModel.from_xml_path("assets/robots/arx/mjcf/scene.xml")
 data = mujoco.MjData(model)
 mujoco.mj_forward(model, data)
 renderer = mujoco.Renderer(model, height=240, width=320)

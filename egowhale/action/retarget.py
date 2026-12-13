@@ -1,4 +1,18 @@
-"""Hand keypoints to a smoothed camera-frame parallel gripper."""
+"""Retarget 3D human hand keypoints into smoothed camera-frame parallel-jaw gripper trajectories.
+
+Input HDF5 schema (`<episode>.hdf5` + sibling `<episode>.mp4` for timebase):
+  - `camera/intrinsic` : `(3, 3)` pinhole intrinsics in pixels.
+  - `transforms/camera`: `(T, 4, 4)` camera-to-world homogeneous transforms.
+  - `transforms/{left,right}{Hand,ThumbTip,IndexFingerTip,MiddleFingerTip}`: `(T, 4, 4)` world poses.
+
+Output artifact (`action/gripper.npz`):
+  - `position` : `(T, 2, 3)` float32 TCP midpoint in the OpenCV camera frame (meters), `[left, right]`.
+  - `rotation` : `(T, 2, 3, 3)` float32 TCP orientation in camera frame with columns `[approach, normal, grasp]`.
+  - `width`    : `(T, 2)` float32 jaw opening distance between thumb tip and virtual finger tip (meters).
+  - `valid`    : `(T, 2)` bool mask marking non-degenerate hand observations.
+  - `intrinsic`: `(3, 3)` float32 camera intrinsics copied forward for downstream rendering.
+  - `fps`      : float32 source episode frame rate.
+"""
 
 from __future__ import annotations
 
@@ -117,9 +131,11 @@ def _episode_gpu(raw: dict):
         if any(tip not in joints for tip in names):
             continue
         wrist, thumb, index, middle = (joints[tip][:, :3, 3] for tip in names)
+        # Blend index and middle fingertips into one opposing finger tip for a two-finger parallel jaw.
         virtual = 0.7 * index + 0.3 * middle
         jaw = thumb - virtual
         opening = jaw.norm(dim=-1)
+        # Flip the grasp Z-axis for the left hand so [approach, palm_normal, grasp] stays right-handed on both sides.
         sign = 1.0 if name == "right" else -1.0
         grasp = sign * jaw / opening.clamp_min(1e-12).unsqueeze(-1)
         normal = torch.cross(grasp, virtual - wrist, dim=-1)
@@ -129,6 +145,7 @@ def _episode_gpu(raw: dict):
         approach = torch.cross(normal, grasp, dim=-1)
         world_p = 0.5 * (thumb + virtual)
         world_r = torch.stack((approach, normal, grasp), dim=-1)
+        # Project world-frame TCP pose into the instantaneous camera frame: p_cam = R_wc^T p_w - R_wc^T t_wc.
         position[:, side] = torch.einsum("tij,tj->ti", rotation_c, world_p) + translation
         rotation[:, side] = torch.einsum("tij,tjk->tik", rotation_c, world_r)
         width[:, side] = opening
@@ -214,6 +231,7 @@ def _slerp_into(mean, weight_sum, sample, weight, inside):
 
 
 def _quat_from_matrix(rotations: torch.Tensor) -> torch.Tensor:
+    """Convert `(..., 3, 3)` rotation matrices into unit quaternions ordered `(x, y, z, w)` (Shepperd's method)."""
     trace = rotations[..., 0, 0] + rotations[..., 1, 1] + rotations[..., 2, 2]
     candidates = (
         _quat_branch(trace + 1.0, rotations[..., 2, 1] - rotations[..., 1, 2], rotations[..., 0, 2] - rotations[..., 2, 0], rotations[..., 1, 0] - rotations[..., 0, 1], 0),

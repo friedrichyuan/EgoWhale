@@ -19,7 +19,7 @@ if [ -n "$episodes" ] && [ ! -f "$episodes" ] && [ ! -d "$episodes" ]; then
     exit 2
 fi
 
-export CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7
+export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0,1,2,3,4,5,6,7}"
 export MUJOCO_GL=egl
 export PYOPENGL_PLATFORM=egl
 export MUJOCO_EGL_DEVICE_ID="${CUDA_VISIBLE_DEVICES%%,*}"
@@ -27,7 +27,7 @@ export MUJOCO_EGL_DEVICE_ID="${CUDA_VISIBLE_DEVICES%%,*}"
 export RAY_PROFILING=0
 # Large NumPy frame arrays otherwise trigger costly THP compaction on this host.
 export NUMPY_MADVISE_HUGEPAGE=0
-export EGOWHALE_BENCH_CONFIG="cfgs/bench8_sttn_balanced.yaml" # configuration for the pipeline
+export EGOWHALE_BENCH_CONFIG="${EGOWHALE_BENCH_CONFIG:-cfgs/8gpu_balanced.yaml}"
 
 args=(--limit "$limit")
 if [ -n "$episodes" ]; then

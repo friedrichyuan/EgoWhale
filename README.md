@@ -1,73 +1,76 @@
-<p align="center">
-  <img src="assets/logo.jpg" alt="EgoWhale logo" width="120">
-</p>
+# <img alt="EgoWhale" src="assets/logo.jpg" height="44" align="top" /> EgoWhale
 
-<h1 align="center">EgoWhale</h1>
+[Installation](docs/installation.md) | [How EgoWhale Works](#how-egowhale-works) | [Quick Start](#quick-start) | [Single-Stage Execution](#run-individual-stages) | [Run a Corpus](#run-a-corpus)
 
-<p align="center">
-  From egocentric manipulation videos to dual-arm robot demonstrations.
-</p>
+[![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white)](pyproject.toml)
+[![CUDA](https://img.shields.io/badge/CUDA-12.8-76B900?logo=nvidia&logoColor=white)](environment.yml)
+[![Rendering: MuJoCo EGL](https://img.shields.io/badge/Rendering-MuJoCo%20EGL-6842C2)](egowhale/visual/render.py)
+[![Batch: Ray](https://img.shields.io/badge/Scaling-Ray-028CF0?logo=ray&logoColor=white)](egowhale/batch)
+[![License: MIT](https://img.shields.io/badge/License-MIT-64748B)](LICENSE)
 
-<p align="center">
-  <a href="docs/installation.md">Installation</a> ·
-  <a href="#quick-start">Quick Start</a> ·
-  <a href="#run-one-stage">Run One Stage</a> ·
-  <a href="#run-a-corpus">Run a Corpus</a>
-</p>
+**EgoWhale** is a modular, multi-embodiment synthesis pipeline that transforms egocentric human manipulation videos into physically consistent dual-arm robot demonstrations—from a single local clip to large-scale video corpora across multi-GPU clusters.
 
 <p align="center">
-  <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white" alt="Python 3.12+"></a>
-  <a href="pyproject.toml"><img src="https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white" alt="PyTorch"></a>
-  <a href="egowhale/visual/segment.py"><img src="https://img.shields.io/badge/CUDA-76B900?logo=nvidia&logoColor=white" alt="NVIDIA CUDA"></a>
-  <a href="egowhale/visual/render.py"><img src="https://img.shields.io/badge/Rendering-MuJoCo-6842C2" alt="MuJoCo rendering"></a>
-  <a href="egowhale/batch"><img src="https://img.shields.io/badge/Batch-Ray-028CF0?logo=ray&logoColor=white" alt="Ray batch processing"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748B" alt="MIT license"></a>
+  <img alt="EgoWhale multi-embodiment synthesis across Dual-Piper, ARX ACone, Dual-Franka, and Dual-UR5e" src="docs/preview.png" width="100%" />
 </p>
-
-EgoWhale is a modular pipeline for synthesizing robot demonstrations from egocentric manipulation videos. It combines hand-to-gripper retargeting, person removal, depth-aware robot rendering, and quality curation, with saved intermediate outputs for inspection and reuse. Run one episode locally or process a corpus across GPUs with Ray.
-
-## Examples
-
-EgoWhale synthesizes demonstrations for four robot platforms. From top to bottom, the examples show Piper coloring, Franka cleaning cups, UR5e raking a sand garden, and ARX ACone handling an AirPods charging case.
 
 <p align="center">
-  <img src="docs/preview.png" alt="EgoWhale synthesis examples for Piper, Franka, UR5e, and ARX ACone" width="80%">
+  <em>Egocentric human manipulation videos (center) synthesized into demonstrations across four dual-arm embodiments: <b>Dual-Piper</b>, <b>ARX ACone</b>, <b>Dual-Franka</b>, and <b>Dual-UR5e</b>.</em>
 </p>
+
+---
+
+## How EgoWhale Works
+
+<p align="center">
+  <img alt="EgoWhale usage, parallel GPU/CPU architecture, and end-to-end throughput" src="docs/overview.png" width="100%" />
+</p>
+
+---
 
 ## Quick Start
 
-Follow the [installation guide](docs/installation.md) to set up Python, CUDA, model weights, and robot assets on Linux.
+Follow the [Installation Guide](docs/installation.md) to set up Conda, CUDA 12.8, third-party vision weights, and robot assets on Linux.
 
 ```bash
 git clone https://github.com/friedrichyuan/EgoWhale.git
 cd EgoWhale
 ```
 
-After setup, run an annotated episode. Keep the HDF5 and MP4 together with the same filename stem and frame count.
+Run the end-to-end synthesis pipeline on an annotated episode (`episode.hdf5` paired with a same-stem `episode.mp4` of identical frame count):
 
 ```bash
 MUJOCO_GL=egl python -m egowhale path/to/episode.hdf5 outputs/demo
 ```
 
-The final video is saved to `outputs/demo/visual/composite.mp4`, with the quality report at `outputs/demo/action/quality.json`. Omitting the output directory uses `outputs/<task>/<episode>/`.
+The synthesized video is written to `outputs/demo/visual/composite.mp4` (defaulting to `outputs/<task>/<episode>/` when the output path is omitted), with all intermediate artifacts preserved for inspection and stage-level resumption.
 
-> [!TIP]
->
-> - **ARX ACone** is the default robot. With the corresponding assets installed, select `--robot piper`, `--robot franka`, or `--robot ur5e`.
-> - **STTN** is the default inpainter. Select ProPainter with `--inpaint-model propainter` for a single episode or `nodes.inpaint.model: propainter` in the Ray YAML.
-> - **Quality curation** uses the calibrated dual-Piper protocol. See [Quality curation](docs/quality.md) for setup and report fields.
+> [!NOTE]
+> 1. **Embodiments.** `arx` (ARX ACone) is the default robot. With the corresponding MJCF assets installed, switch embodiments via `--robot piper`, `--robot franka`, or `--robot ur5e`.
+> 2. **Video Inpainting.** `sttn` is the fast default inpainter. Use `--inpaint-model propainter` (or `nodes.inpaint.model: propainter` in YAML) for optical-flow-guided crop completion.
+> 3. **Optional Approach.** Pass `--no-approach` (or `approach: false` in YAML) to start directly at frame 0 without generating a home-to-start prefix trajectory.
 
-## Run One Stage
+---
 
-Run the stage scripts from the repository root. For an annotated episode, pass its HDF5 and point the stage at an output directory containing any required upstream results.
+## Run Individual Stages
+
+Every stage reads and writes self-contained files in the episode output directory and automatically skips completed outputs. Run any subset of stages via `--steps` or the wrapper scripts in [`scripts/`](scripts/):
 
 ```bash
+# Run a single stage on an episode output directory containing upstream artifacts
 bash scripts/retarget.sh path/to/episode.hdf5 outputs/demo
+bash scripts/base_ik.sh  path/to/episode.hdf5 outputs/demo
+
+# Or select specific stages directly through the Python CLI
+MUJOCO_GL=egl python -m egowhale path/to/episode.hdf5 outputs/demo --steps render composite
 ```
+
+
 
 | Stage | Script | Main output |
 | --- | --- | --- |
-| Hand reconstruction (optional) | `scripts/wilor.sh` | `final_videos/*.mp4`, per-video `hands_wilor.hdf5` |
+| Hand reconstruction (optional) | `scripts/hand_reconstruction.sh` | `final_videos/*.mp4`, per-video `hands_wilor.hdf5` |
 | Gripper retargeting | `scripts/retarget.sh` | `action/gripper.npz` |
 | Person segmentation | `scripts/segment.sh` | `visual/masks.npz` |
 | Video inpainting | `scripts/inpaint.sh` | `visual/inpaint.mp4` |
@@ -77,55 +80,60 @@ bash scripts/retarget.sh path/to/episode.hdf5 outputs/demo
 | Rendering + compositing | `scripts/composite.sh` | `visual/render.npz`, `visual/composite.mp4` |
 | Quality curation | `scripts/curate.sh` | `action/quality.json` |
 
-### Hand reconstruction from unlabeled video（optional）
+
+### Hand reconstruction from unlabeled video (Optional)
 
 Hand reconstruction is an optional, standalone stage for MP4 videos without hand annotations. It uses DA3 to estimate camera intrinsics and AnyHand/WiLoR to predict 3D hand keypoints. For annotated episodes, start with Retarget.
 
-Set the input MP4 directory, output directory, GPU roles, and temporal refinement in [wilor.yaml](egowhale/wilor/cfgs/wilor.yaml). Use the following commands to preview the configuration and run the batch.
+Set the input MP4 directory, output directory, GPU roles, and temporal refinement in [`hand_reconstruction.yaml`](egowhale/hand_reconstruction/cfgs/hand_reconstruction.yaml). Use the following command to run the batch:
 
 ```bash
-bash scripts/wilor.sh --dry-run
-bash scripts/wilor.sh
+bash scripts/hand_reconstruction.sh
 ```
 
-By default, each run writes to `outputs/wilor_output/parallel_<run_id>/`.
-
-- `final_videos/` contains the annotated MP4s for review.
-- Each video has a directory such as `00001_task_clip/` with a `hands_wilor.hdf5` file and a matching `hands_wilor.mp4` link to the original video. Pass the HDF5 to `scripts/retarget.sh`.
-- `results.csv` lists the processing status and the paths to the annotated video and HDF5 for each input.
-
 > [!TIP]
+> Edit [`hand_reconstruction.yaml`](egowhale/hand_reconstruction/cfgs/hand_reconstruction.yaml) to configure hand reconstruction.
 >
-> Edit [`wilor.yaml`](egowhale/wilor/cfgs/wilor.yaml) to configure hand reconstruction.
->
-> - **Temporal refinement** defaults to off. Set `dynhamr_enabled: true` to enable SAM 3 hand masking and DynHaMR/HMP refinement.
-> - **Minimum per-hand frame coverage** is controlled by `min_hand_detection_rate` in basic mode. Each hand must meet the threshold independently before and after filtering. The default `0.10` requires detections in at least 10% of the clip's frames. Set `0.20` to require 20%.
+> - **Batch paths** are configured with `split.input_dir` and `split.output_root` (defaults to `outputs/wilor_output`). Set `split.max_videos` to limit the run to the first N videos, or use `0` to process all videos.
 > - **Multi-GPU scheduling** uses physical GPU indices. With refinement off, `split.profiles.basic` assigns `camera_gpus` to DA3 and `wilor_gpus` to WiLoR. With refinement on, `split.profiles.refined` also assigns `mask_gpus` to SAM 3 and `optimizer_gpus` to DynHaMR/HMP. GPU lists must be disjoint within each profile. DA3 and WiLoR can process the same video concurrently.
-> - **Batch paths** are configured with `split.input_dir` and `split.output_root`. Set `split.max_videos` to limit the run to the first N videos, or use `0` to process all videos.
+> - **Temporal refinement** defaults to off. Set `dynhamr_enabled: true` to enable SAM 3 hand masking and DynHaMR/HMP refinement, and ensure `sam3_checkpoint` and `dynhamr_root` point to valid local paths.
+> - **Minimum per-hand frame coverage** is controlled by `min_hand_detection_rate` in basic mode. Each hand must meet the threshold independently before and after filtering. The default `0.10` requires detections in at least 10% of the clip's frames. Set `0.20` to require 20%.
+
+
+
 
 ## Run a Corpus
 
-Use Ray to process many episodes with persistent model actors and configurable GPU/CPU pools.
+For dataset-scale synthesis, [`egowhale.batch`](egowhale/batch) keeps vision and kinematics models resident on configurable Ray GPU/CPU pools:
 
 ```bash
-bash scripts/batch.sh cfgs/bench8_sttn.yaml \
-  --name my_run \
+bash scripts/batch.sh cfgs/8gpu_balanced.yaml \
+  --name my_corpus_run \
   --episodes path/to/episodes \
   --out outputs
 ```
 
-`--episodes` accepts HDF5 files, dataset directories, or `.txt` lists of episode paths. Results go to `outputs/my_run/`, with `batch.jsonl` episode records and TensorBoard events in `tb/`. Configure GPU pools, shared action actors, IO queues, and memory limits in [YAML](cfgs/bench8_sttn.yaml). Or you can simply run `start.sh` like:
+Or launch the default 8-GPU pipeline with full GPU telemetry (`gpu.csv`) and TensorBoard logging (`tb/`) via [`start.sh`](start.sh):
 
-```
-bash scripts/start.sh <limit> <episode_txt> <out_path>
+```bash
+bash start.sh 0 path/to/episodes.txt outputs/my_corpus_run
 ```
 
-The supplied preset targets **8 GPUs and a high-memory host**. Adjust its resources for your machine. `--limit 1` runs one episode with the configured resources.
+- **Flexible inputs:** `--episodes` accepts a single `.hdf5`, a dataset directory, or a `.txt` manifest of episode paths (`--limit N` caps the run to the first `N` episodes; `0` processes all).
+- **Hardware presets:** [`cfgs/8gpu_balanced.yaml`](cfgs/8gpu_balanced.yaml) (default 8-GPU streaming-IK layout), [`cfgs/8gpu_standard.yaml`](cfgs/8gpu_standard.yaml) (8-GPU ARX full-episode layout), and [`cfgs/4gpu_balanced.yaml`](cfgs/4gpu_balanced.yaml) (4-GPU streaming-IK layout). Adapt I/O queues and Ray object-store limits automatically to your host's RAM and CPU cores with:
+  ```bash
+  python tools/fit_config.py cfgs/8gpu_balanced.yaml cfgs/my_host.yaml
+  ```
+- **Diagnostics & profiling:** Verify multi-GPU headless EGL with `bash scripts/check_egl.sh`, inspect live Ray workers with `bash scripts/diagnose.sh`, summarize completed runs with `python tools/batch_summary.py`, or benchmark isolated stage throughput via [Single-Node Benchmarks](docs/node_bench.md) and [System Hardware Metrics](docs/system_metrics.md).
+
+---
+
+
 
 ## Acknowledgments
 
-EgoWhale builds on [Ego2Robot](https://arxiv.org/abs/2608.02580) for egocentric-to-robot data synthesis. It uses [SAM 3](https://github.com/facebookresearch/sam3), [Cutie](https://github.com/hkchengrex/Cutie), [STTN](https://github.com/researchmm/STTN), [ProPainter](https://github.com/sczhou/ProPainter), [Depth Anything 3](https://github.com/ByteDance-Seed/Depth-Anything-3), [cuRobo](https://curobo.org/), and [MuJoCo](https://mujoco.org/). The hand workflow uses [WiLoR](https://github.com/rolpotamias/WiLoR) through the synchronized Ego2Robot implementation.
+EgoWhale builds on [Ego2Robot](https://arxiv.org/abs/2608.02580) for egocentric-to-robot demonstration synthesis, and integrates [SAM 3](https://github.com/facebookresearch/sam3), [Cutie](https://github.com/hkchengrex/Cutie), [STTN](https://github.com/researchmm/STTN), [ProPainter](https://github.com/sczhou/ProPainter), [Depth Anything 3](https://github.com/ByteDance-Seed/Depth-Anything-3), [cuRobo](https://curobo.org/), [MuJoCo](https://mujoco.org/), and [AnyHand](https://github.com/chen-si-cs/AnyHand) / [WiLoR](https://github.com/rolpotamias/WiLoR). Thanks to their authors for open-sourcing their work.
 
 ## License
 
-EgoWhale is released under the [MIT License](LICENSE). Third-party code, model weights, datasets, and robot assets retain their respective licenses.
+EgoWhale is released under the [MIT License](LICENSE). Third-party repositories, model checkpoints, datasets, and robot assets retain their respective licenses.

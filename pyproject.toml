@@ -37,5 +37,5 @@ known-first-party = ["egowhale"]
 
 [tool.setuptools.package-data]
 "egowhale.quality" = ["piper_limits.json"]
-"egowhale.wilor" = ["cfgs/*.yaml", "scripts/*.sh"]
-"egowhale.wilor.pipeline" = ["scripts/*.py"]
+"egowhale.hand_reconstruction" = ["cfgs/*.yaml"]
+"egowhale.hand_reconstruction.pipeline" = ["scripts/*.py"]

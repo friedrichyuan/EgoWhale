@@ -1,0 +1,95 @@
+# Hand reconstruction configuration. Paths are relative to the EgoWhale repository root; GPU IDs are physical indices.
+# DA3 and AnyHand/WiLoR run concurrently on raw MP4s; pass annotated HDF5 files directly to Retarget.
+# Preview schedule: bash scripts/hand_reconstruction.sh --dry-run
+# Run batch       : bash scripts/hand_reconstruction.sh
+
+# Process each video across dedicated GPU roles; assign disjoint physical GPUs per role.
+split:
+  input_dir: datasets/egodex_fixed500_18fps   # Directory containing input .mp4 clips
+  output_root: outputs/wilor_output           # Root folder where parallel_<run_id>/ runs are created
+  profiles:
+    # Active when dynhamr_enabled is false (lightweight 2-role GPU pool):
+    basic:
+      camera_gpus: [0, 1, 2]                  # Physical GPUs running DA3 camera estimation
+      wilor_gpus: [3, 4, 5]                   # Physical GPUs running AnyHand/WiLoR hand estimation
+    # Active when dynhamr_enabled is true (4-role GPU pool with temporal refinement):
+    refined:
+      camera_gpus: [0]                        # DA3 camera estimation GPUs
+      wilor_gpus: [1]                         # AnyHand/WiLoR hand estimation GPUs
+      mask_gpus: [2]                          # SAM 3 hand segmentation GPUs
+      optimizer_gpus: [3, 4]                  # DynHaMR / HMP temporal optimization GPUs
+  max_videos: 0                               # Cap on discovered clips; 0 processes all videos
+  max_inflight_videos: 5                      # Max videos queued/executing concurrently across stages
+  max_inflight_source_bytes: 1073741824       # Total source video bytes in flight; 0 disables the cap
+  max_pending_hmp_per_video: 4                # Max queued HMP optimization windows per video
+  prepare_workers: 2                          # CPU threads decoding/preparing input frames
+  postprocess_workers: 2                      # CPU threads assembling Retarget HDF5 outputs
+  write_workers: 2                            # CPU threads writing final overlay MP4s and artifacts
+  heartbeat_seconds: 10                       # Progress heartbeat print interval in seconds
+
+long_video:
+  da3_max_views: 128                          # 0 disables the view cap; frame subsampling still follows depth_stride
+  da3_retry_views: [64, 32]                   # Reduced view budgets tried sequentially on CUDA OOM
+  sam3_max_frames: 256                        # Max frames per overlapping SAM 3 window
+  sam3_retry_frames: [128, 64]                # Reduced SAM 3 window budgets tried on CUDA OOM
+  hmp_overlap: 16                             # Overlap frames between fixed 128-frame HMP windows
+save_depth_maps: false                        # Hand reconstruction only consumes camera poses/intrinsics
+
+# Hand model and temporal refinement settings. On very long clips, depth_stride=1 may exhaust DA3 VRAM;
+# increasing depth_stride subsamples and interpolates camera poses.
+# Hand-only experiment: SAM3 + AnyHand/WiLoR + tracking + DynHaMR/HMP.
+# Invoked internally via egowhale/hand_reconstruction/pipeline/scripts/run_hand_experiment.py.
+mode: [hand]
+hand_backend: anyhand
+anyhand_backend: wilor
+anyhand_root: thirdparty/AnyHand
+dynhamr_enabled: false                        # false -> basic profile; true -> SAM 3 + DynHaMR/HMP refined profile
+dynhamr_required: false                       # If true, fail the clip when DynHaMR refinement fails instead of falling back
+hand_mode: full
+dynhamr_root: thirdparty/Dyn-HaMR
+# Empty means the same Python interpreter that launches this experiment.
+dynhamr_python: ""
+dynhamr_timeout: 7200                         # Per-window DynHaMR timeout in seconds
+dynhamr_gpu: 0                                # Default GPU index when running single-clip standalone scripts
+dynhamr_z_min: 0.15                           # Minimum wrist depth clamp (meters) during temporal refinement
+dynhamr_z_max: 0.4                            # Maximum wrist depth clamp (meters) during temporal refinement
+dynhamr_gap_fill: 3                           # Max missing-frame gap (frames) interpolated before HMP smoothing
+# HMP failure/length skip: validate smooth before replacing WiLoR.
+# Offsets are measured relative to WiLoR 2D points / image diagonal, not GT error.
+dynhamr_smooth_min_retained_ratio: 0.8
+dynhamr_smooth_max_median_offset: 0.05
+dynhamr_smooth_max_p95_offset: 0.15
+dynhamr_smooth_min_visible_ratio: 0.5
+anyhand_focal: 2500                           # Fallback focal length (pixels) when intrinsics are unavailable
+hand_det_thresh: 0.3                          # Hand detector confidence threshold
+min_hand_detection_rate: 0.10                 # Minimum valid frame fraction per hand when temporal refinement is off
+hand_overlay_points_only: true                # Draw 2D keypoints only on final_videos/*.mp4 overlays
+sam3_checkpoint: thirdparty/sam3/checkpoints/sam3.pt  # Also update to thirdparty/sam3/weights/sam3/sam3.pt if reusing Step 3 weights
+depth_model: da3giant
+da3_model_root: thirdparty/da3/weights
+da3_process_res: 504                          # Input long-side resolution for DA3 camera estimation
+depth_stride: 1                               # Frame stride for DA3 (increase to reduce VRAM on long clips)
+known_intrinsics: false                       # Set true only when passing custom camera_intrinsics
+input_resolution: 480
+output_resolution: 480
+output_resize: true
+debug: false
+verbose: true
+skip_existing: true
+n_processes: 1
+
+# Upstream Ego2Robot defaults preserved for runner compatibility (unused for robot synthesis in mode: [hand]):
+robot: Panda
+gripper: Robotiq85
+square: false
+epic: false
+bimanual_setup: shoulders
+target_hand: both                             # Reconstruct left, right, or both hands
+constrained_hand: true
+depth_for_overlay: false
+render: false
+camera_intrinsics: ""
+camera_extrinsics: ""
+data_root_dir: .
+processed_data_root_dir: .
+demo_name: ""

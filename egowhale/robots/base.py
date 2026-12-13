@@ -1,4 +1,8 @@
-"""Robot asset adapters: no episode I/O, scheduling, or numerical solvers."""
+"""Embodiment adapter ABC (`Robot`) and kinematic group descriptor (`SolveGroup`).
+
+Isolates robot-specific MJCF/URDF assets, joint naming, parallel-jaw width mappings, and
+OpenCV-to-MuJoCo camera conventions from episode I/O, numerical IK solvers, and Ray actors.
+"""
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from functools import cached_property
@@ -7,6 +11,7 @@ import mujoco
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+# Maps robot base axes (+X forward, +Y left, +Z up) into the OpenCV camera frame (+X right, +Y down, +Z forward).
 CAMERA_ROTATION = np.array([[0., -1., 0.], [0., 0., -1.], [1., 0., 0.]])
 
 
@@ -107,6 +112,7 @@ class Robot(ABC):
         return {"joint_names": np.asarray(self.joint_names), "joint_positions": qpos[:, columns]}
 
     def place_bases(self, model, bases):
+        """Set each solve-group root body's pose in `model` (converting SciPy xyzw -> MuJoCo wxyz quaternion)."""
         if isinstance(bases, np.ndarray):
             bases = {self.groups[0].name: bases}
         for group, matrix in bases.items():
@@ -116,6 +122,7 @@ class Robot(ABC):
             body.quat[:] = Rotation.from_matrix(matrix[:3, :3]).as_quat()[[3, 0, 1, 2]]
 
     def place_camera(self, model, intrinsic, height):
+        """Place the ego camera at the camera-frame origin looking down +Z (OpenCV) via 180-deg X rotation."""
         cam = model.camera(self.camera)
         cam.pos[:] = 0.
         cam.quat[:] = (0., 1., 0., 0.)

@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Throughput benchmark on 8 GPUs with the node layout in cfgs/bench8_len1000.yaml: segment 1 card x 3 actors,
-# inpaint 4 cards, depth 3 cards with one cuRobo actor riding on each, 4 MuJoCo render actors.
-# Episodes are the config's list: outputs/len1000.txt, the designed mix of 1000 test episodes from 106 tasks.
+# Throughput benchmark on 8 GPUs with the default node layout in cfgs/8gpu_balanced.yaml.
 # Writes to a fresh out_dir, including TensorBoard in tb/ and 0.5 s GPU utilization in gpu.csv.
 # Usage: [EGOWHALE_BENCH_CONFIG=cfgs/....yaml] scripts/bench.sh <out_dir> [extra batch flags, e.g. --limit 200]
 # Pass --episodes <list.txt> to run a rebased copy of the list where the dataset lives elsewhere.
@@ -27,6 +25,6 @@ nvidia-smi --query-gpu=timestamp,index,utilization.gpu,memory.used --format=csv,
 sampler=$!
 trap 'kill $sampler' EXIT
 nvidia-smi --query-gpu=index,name,memory.total --format=csv,noheader
-python -m egowhale.batch "${EGOWHALE_BENCH_CONFIG:-cfgs/bench8_len1000.yaml}" \
+python -m egowhale.batch "${EGOWHALE_BENCH_CONFIG:-cfgs/8gpu_balanced.yaml}" \
     --out "$(dirname "$out")" --name "$(basename "$out")" "$@" \
     2>&1 | tee "$out/batch.log"

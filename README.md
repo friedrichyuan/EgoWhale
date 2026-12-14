@@ -120,7 +120,7 @@ bash start.sh 0 path/to/episodes.txt outputs/my_corpus_run
 ```
 
 - **Flexible inputs:** `--episodes` accepts a single `.hdf5`, a dataset directory, or a `.txt` manifest of episode paths (`--limit N` caps the run to the first `N` episodes; `0` processes all).
-- **Hardware presets:** [`cfgs/8gpu_balanced.yaml`](cfgs/8gpu_balanced.yaml) (default 8-GPU streaming-IK layout), [`cfgs/8gpu_standard.yaml`](cfgs/8gpu_standard.yaml) (8-GPU ARX full-episode layout), and [`cfgs/4gpu_balanced.yaml`](cfgs/4gpu_balanced.yaml) (4-GPU streaming-IK layout). Adapt I/O queues and Ray object-store limits automatically to your host's RAM and CPU cores with:
+- **GPU Configs:** [`cfgs/8gpu_balanced.yaml`](cfgs/8gpu_balanced.yaml) (default 8-GPU streaming-IK layout), [`cfgs/8gpu_standard.yaml`](cfgs/8gpu_standard.yaml) (8-GPU ARX full-episode layout), and [`cfgs/4gpu_balanced.yaml`](cfgs/4gpu_balanced.yaml) (4-GPU streaming-IK layout). Adapt I/O queues and Ray object-store limits automatically to your host's RAM and CPU cores with:
   ```bash
   python tools/fit_config.py cfgs/8gpu_balanced.yaml cfgs/my_host.yaml
   ```

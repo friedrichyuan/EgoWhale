@@ -21,6 +21,7 @@ Pass `--config` to inherit `robot`, `episodes`, `limit`, `piece_frames`, `inpain
 ```bash
 CUDA_VISIBLE_DEVICES=0,1,2,3 bash scripts/node_bench.sh base_ik \
   --config cfgs/4gpu_balanced.yaml \
+  --episodes path/to/episodes.txt \
   --workers 4 \
   --inputs-root /path/to/existing/run \
   --out outputs/bench/base_ik_seq_4gpu

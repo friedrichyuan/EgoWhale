@@ -1,4 +1,8 @@
-# <img alt="EgoWhale" src="assets/logo.jpg" height="44" align="top" /> EgoWhale
+<div align="center">
+
+<img alt="EgoWhale" src="assets/logo.jpg" width="140" />
+
+# EgoWhale
 
 [Installation](docs/installation.md) | [How EgoWhale Works](#how-egowhale-works) | [Quick Start](#quick-start) | [Single-Stage Execution](#run-individual-stages) | [Run a Corpus](#run-a-corpus)
 
@@ -8,6 +12,8 @@
 [![Rendering: MuJoCo EGL](https://img.shields.io/badge/Rendering-MuJoCo%20EGL-6842C2)](egowhale/visual/render.py)
 [![Batch: Ray](https://img.shields.io/badge/Scaling-Ray-028CF0?logo=ray&logoColor=white)](egowhale/batch)
 [![License: MIT](https://img.shields.io/badge/License-MIT-64748B)](LICENSE)
+
+</div>
 
 **EgoWhale** is a modular, multi-embodiment synthesis pipeline that transforms egocentric human manipulation videos into physically consistent dual-arm robot demonstrations—from a single local clip to large-scale video corpora across multi-GPU clusters.
 

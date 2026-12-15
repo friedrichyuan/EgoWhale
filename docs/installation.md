@@ -19,7 +19,7 @@ If your dataset already includes 3D hand annotations (`<episode>.hdf5` paired wi
 Ensure `conda`, `git`, and NVIDIA drivers with EGL support are installed (if `conda` is missing, install [Miniforge](https://github.com/conda-forge/miniforge#install)).
 
 ```bash
-git clone https://github.com/friedrichyuan/EgoWhale.git
+git clone https://github.com/Agentic-Intelligence-Lab/EgoWhale.git
 cd EgoWhale
 ```
 

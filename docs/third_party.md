@@ -1,6 +1,6 @@
-# Acknowledgements
+# Third-Party Projects and Assets
 
-EgoWhale builds on the following open-source projects, models, and robot assets. We thank their authors for sharing their work.
+The following projects provide models, tools, and robot assets used by EgoWhale.
 
 - [Ego2Robot](https://arxiv.org/abs/2608.02580) & [ego2robot_blog](https://github.com/www-Ye/ego2robot_blog): the core egocentric-to-robot synthesis recipe and the dual-Piper quality curation protocol.
 - [SAM 3](https://github.com/facebookresearch/sam3): sparse keyframe human segmentation (`Segment` stage and optional hand masking).

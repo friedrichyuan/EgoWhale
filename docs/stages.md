@@ -69,7 +69,7 @@ bash scripts/base_ik.sh  path/to/episode.hdf5 outputs/demo
 | Robot base + IK | `scripts/base_ik.sh` | `action/base.json`, `action/ik.npz` |
 | Approach trajectory | `scripts/approach.sh` | `action/prefix.npz` |
 | Rendering + compositing | `scripts/composite.sh` | `visual/render.npz`, `visual/composite.mp4` |
-| Quality curation | `scripts/curate.sh` | `action/quality.json` |
+| [Quality curation](quality.md) | `scripts/curate.sh` | `action/quality.json` |
 
 > [!TIP]
 > `scripts/composite.sh` runs both `render` and `composite`. If you only want to re-render MuJoCo frames without compositing, use `bash scripts/render.sh path/to/episode.hdf5 outputs/demo`.

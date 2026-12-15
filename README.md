@@ -1,6 +1,6 @@
 # <img alt="EgoWhale" src="assets/logo.jpg" height="44" align="top" /> EgoWhale
 
-[Installation](docs/installation.md) | [Quick Start](#quick-start) | [Evaluation](docs/evaluation.md) | [Paper](https://arxiv.org/) | [License](LICENSE) <!-- TODO: link the EgoWhale paper once it has an arXiv ID. -->
+[Installation](docs/installation.md) | [Quick Start](#quick-start) | [Evaluation](#evaluation) | [Paper](https://arxiv.org/) | [License](LICENSE) <!-- TODO: link the EgoWhale paper once it has an arXiv ID. -->
 
 **EgoWhale** is a modular, multi-embodiment synthesis pipeline that transforms egocentric human manipulation videos into physically consistent dual-arm robot demonstrations—from a single local clip to large-scale video corpora across multi-GPU clusters.
 

@@ -4,7 +4,10 @@
   <img alt="EgoWhale inputs and outputs, parallel synthesis stages, and comparison with Ego2Robot" src="docs/overview.png" width="100%" />
 </p>
 
-**(a)** EgoWhale turns first-person videos and 3D hand poses into dual-arm robot demonstrations with synchronized video and joint actions. **(b)** It runs depth estimation, human removal, and robot motion synthesis in parallel while CPUs read and write data. **(c)** Across EgoDex, TACO, and ViTRA on eight RTX 4090 GPUs, EgoWhale processed **125–127 frames/s** compared with **11–16 frames/s** for serial Ego2Robot. The overall L3 semantic alignment pass rate was **88.0%** for EgoWhale and **86.5%** for Ego2Robot.
+Egocentric human-manipulation data has been widely used for robot task training. However, the graphical gap between human arms and robots has led to worse training performance. Ego2Robot has proposed a synthesis pipeline to convert human demonstrations into robot demonstrations, but its serial execution is incompatible with large-scale data synthesis.
+
+This work presents **EgoWhale**, a high-throughput synthesis pipeline that activates all stages in parallel and process data conversion concurrently (as shown in Figure(b) above).
+
 
 ## Quick Start
 
@@ -51,43 +54,54 @@ bash scripts/check_egl.sh
 
 </details>
 
+### Data preparation
+
+Our pipeline uses egocentric human videos with hand annotations. An expected format of the dataset is to place the `MP4` video and `HDF5` annotation in the same directory, and use `episodes.txt` to list the absolute paths of all `HDF5` files, as shown below:
+
+<details>
+<summary>Click to expand</summary>
+
+```text
+datasets
+├── pick-place
+│   ├── 0.mp4
+│   └── 0.hdf5
+├── other-tasks
+└── episodes.txt
+----- inside episodes.txt -----
+/absolute/path/to/datasets/pick-place/0.hdf5
+/absolute/path/to/datasets/pick-place/1.hdf5
+```
+</details>
+
 ### Run the pipeline
 
-Use an annotated EgoDex task directory containing matching HDF5 and MP4 pairs with identical frame counts, such as `0.hdf5` and `0.mp4`. Set these paths in the same shell. Each example reads the original inputs independently.
-
-```bash
-TASK=/absolute/path/to/egodex/test/use_rubiks_cube
-EPISODE="$TASK/0.hdf5"
-```
-
-We set default that running on one node benchmark uses `CUDA_VISIBLE_DEVICES=0` and running on the system pipeline uses `CUDA_VISIBLE_DEVICES=0-7`.
+We set default that running on one node benchmark uses `CUDA_VISIBLE_DEVICES=0` and running on the system pipeline uses `CUDA_VISIBLE_DEVICES=0-7`. We use the path example above to demonstrate the usage of EgoWhale.
 
 Run 1 node with 1 episode:
 
 ```bash
 bash scripts/node_bench.sh segment \
-  --episodes "$EPISODE" --out outputs/demo_segment
+  --episodes "datasets/pick-place/0.hdf5" --out outputs/demo_segment
 ```
 
 Synthesize one episode (run full pipeline):
 
 ```bash
-python -m egowhale "$EPISODE" outputs/demo_single --robot arx --inpaint-model sttn --no-approach
+python -m egowhale "datasets/pick-place/0.hdf5" outputs/demo_single --robot arx --inpaint-model sttn --no-approach
 ```
 
 Synthesize multiple episodes:
 
 ```bash
-bash scripts/batch.sh cfgs/8gpu_balanced.yaml --robot arx --episodes "$TASK" --out outputs
+bash scripts/batch.sh cfgs/8gpu_balanced.yaml --robot arx --episodes "datasets/episodes.txt" --out outputs
 ```
 
-> [!NOTE]
-> If you run multiple episodes for synthesis, you can prepare a text file for the `--episodes` argument, where each line contains the absolute path to an episode HDF5 file. 
-> And make sure that each HDF5 file is accompanied by a corresponding MP4 file in the same directory and with the same base name.
 
-## Repository Layout
+## Repository Structure
 
 ```text
+EgoWhale/
 ├── egowhale/
 │   ├── hand_reconstruction/   # Estimate hand poses from raw video
 │   ├── action/                # Retarget hands, place robot bases, and solve IK
@@ -102,6 +116,7 @@ bash scripts/batch.sh cfgs/8gpu_balanced.yaml --robot arx --episodes "$TASK" --o
 └── docs/                      # Setup, workflows, and evaluation
 ```
 
+We also provide documents as following to help using EgoWhale:
 - **Setup** &mdash; [Model weights and robot assets](docs/installation.md#step-3-clone-vision-models-and-download-weights) &middot; [Third-party projects](docs/third_party.md)
 - **Synthesis** &mdash; [Raw video to hand poses](docs/hand_reconstruction.md) &middot; [Single episode and stages](docs/stages.md) &middot; [Multi-GPU batches](docs/batch.md)
 - **Evaluation** &mdash; [Benchmark results](docs/evaluation.md) &middot; [Stage benchmarks](docs/node_bench.md) &middot; [System metrics](docs/system_metrics.md) &middot; [Quality checks](docs/quality.md)
@@ -123,4 +138,4 @@ EgoWhale is released under the [MIT License](LICENSE).
 
 ## Acknowledgments
 
-We thank the Ego2Robot authors for open-sourcing their synthesis pipeline and the dual-Piper evaluation protocol used in our comparison.
+We thank the authors of [Ego2Robot](https://github.com/www-Ye/ego2robot_blog) for open-sourcing their synthesis pipeline and the dual-Piper evaluation protocol used in our comparison. We also thank all the third-party repos and assets listed in [third party list](docs/third_party.md) for enabling our high-throughput synthesis pipeline.

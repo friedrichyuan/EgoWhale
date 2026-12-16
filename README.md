@@ -1,12 +1,27 @@
+<div align="center">
+
 # <img alt="EgoWhale" src="assets/logo.jpg" height="44" align="top" /> EgoWhale
+
+### EgoWhale: High-Throughput Ego2Robot Data Synthesis
+
+Qijun He, Binghua Ren, Youcheng Fang, Mingqi Yuan
+
+<p align="center">
+  <a href=""><img src="https://img.shields.io/badge/arXiv-2612.xxxxx-b31b1b.svg" alt="arXiv"></a>&nbsp;
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License"></a>&nbsp;
+</p>
 
 <p align="center">
   <img alt="EgoWhale inputs and outputs, parallel synthesis stages, and comparison with Ego2Robot" src="docs/overview.png" width="100%" />
 </p>
 
+</div>
+
+## Overview
+
 Egocentric human-manipulation data has been widely used for robot task training. However, the graphical gap between human arms and robots has led to worse training performance. Ego2Robot has proposed a synthesis pipeline to convert human demonstrations into robot demonstrations, but its serial execution is incompatible with large-scale data synthesis.
 
-This work presents **EgoWhale**, a high-throughput synthesis pipeline that activates all stages in parallel and process data conversion concurrently (as shown in Figure(b) above).
+This work presents **EgoWhale**, a high-throughput synthesis pipeline that activates all stages in parallel and processes data conversion concurrently (as shown in Figure(b) above).
 
 
 ## Quick Start
@@ -76,7 +91,7 @@ datasets
 
 ### Run the pipeline
 
-We set default that running on one node benchmark uses `CUDA_VISIBLE_DEVICES=0` and running on the system pipeline uses `CUDA_VISIBLE_DEVICES=0-7`. We use the path example above to demonstrate the usage of EgoWhale.
+We make default that running on a one-node benchmark uses `CUDA_VISIBLE_DEVICES=0` and running on the system pipeline uses `CUDA_VISIBLE_DEVICES=0-7`. We use the path example above to demonstrate the usage of EgoWhale.
 
 Run 1 node with 1 episode:
 
@@ -116,7 +131,7 @@ EgoWhale/
 └── docs/                      # Setup, workflows, and evaluation
 ```
 
-We also provide documents as following to help using EgoWhale:
+We also provide the documents as follows to help you use EgoWhale:
 - **Setup** &mdash; [Model weights and robot assets](docs/installation.md#step-3-clone-vision-models-and-download-weights) &middot; [Third-party projects](docs/third_party.md)
 - **Synthesis** &mdash; [Raw video to hand poses](docs/hand_reconstruction.md) &middot; [Single episode and stages](docs/stages.md) &middot; [Multi-GPU batches](docs/batch.md)
 - **Evaluation** &mdash; [Benchmark results](docs/evaluation.md) &middot; [Stage benchmarks](docs/node_bench.md) &middot; [System metrics](docs/system_metrics.md) &middot; [Quality checks](docs/quality.md)
